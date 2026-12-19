@@ -1,0 +1,13 @@
+[project]
+name = "docket"
+version = "0.1.0"
+description = "Photograph supplier invoices, then see and ask where the money goes"
+requires-python = ">=3.12"
+dependencies = ["fastapi", "uvicorn", "python-multipart", "openai"]
+
+[dependency-groups]
+dev = ["pytest", "httpx2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
