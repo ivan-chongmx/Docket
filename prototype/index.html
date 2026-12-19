@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, THROWAWAY. Not the real app.
+  Question: which layout should Docket use?
+  Three variants, switchable with ?variant=A|B|C and the bar at the bottom.
+    A  Sheet with tabs    the sheet is home
+    B  One page           spend and warnings are home, invoices are paper slips
+    C  Chat               everything happens in a conversation
+  Made-up data, kept in memory. Reloading the page resets it. No AI, no server.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docket prototype</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#17201d;--soft:#5d6764;--line:#dfe4e2;--warn-bg:#fff3d6;--warn-ink:#6b4700;--c0:#257de0;--c1:#f47230;--c2:#00b894;--c3:#f2a600}
+body{margin:0;background:#c9cfcd;color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;border-radius:8px;padding:8px 12px}
+button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-visible,select:focus-visible{outline:2px solid var(--acc,#fff);outline-offset:1px}
+h1,h2,h3,p{margin:0}
+h2{font-size:17px}
+#stage{height:100vh;padding:12px 12px 68px;display:flex;justify-content:center}
+#app{container-type:inline-size;width:100%;height:100%;background:#fff;overflow:hidden;position:relative;border-radius:10px}
+#stage.phone #app{width:390px;max-width:100%;max-height:844px;margin:auto;border-radius:34px;border:8px solid #17201d}
+.scroll{overflow:auto;overscroll-behavior:contain;min-height:0}
+.soft{color:var(--soft)} .small{font-size:13px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.pri{background:var(--acc);color:#fff;font-weight:600}
+.sec{border:1px solid var(--line);background:#fff}
+.link{padding:4px 6px;color:var(--acc);font-size:13px;font-weight:600}
+.danger{color:#a92626}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.warn{background:var(--warn-bg);color:var(--warn-ink);font-size:13px;padding:7px 12px;border-radius:6px}
+.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:s .8s linear infinite;flex:none}
+@keyframes s{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:4s}}
+
+/* tables and editable cells */
+table{border-collapse:collapse;width:100%}
+th{font-size:12px;font-weight:600;color:var(--soft);text-align:left;padding:7px 8px;background:#f4f6f5;white-space:nowrap}
+th.num{text-align:right}
+td{border-bottom:1px solid var(--line);padding:0}
+td.pad{padding:7px 8px}
+input.cell{width:100%;min-width:0;border:0;background:none;padding:8px;text-overflow:ellipsis;border-radius:0}
+input.cell:hover{background:#f1f5f3} input.cell.num{text-align:right}
+input[type=date].cell{width:132px}
+.plain{font-size:13px}.plain td{padding:5px 8px}
+
+/* charts */
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--soft);margin:8px 0 14px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.mon{display:grid;grid-template-columns:38px 1fr;align-items:center;margin:10px 0;font-size:13px}
+.track{display:flex;align-items:center;gap:8px}
+.stack{display:flex;gap:2px;height:22px}
+.stack span{height:100%} .stack span:last-child{border-radius:0 4px 4px 0}
+.top{margin:9px 0;font-size:13px}
+.top .bar{height:10px;background:var(--c0);border-radius:0 4px 4px 0}
+.rise{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.rise b.p{white-space:nowrap}
+details summary{cursor:pointer;font-size:13px;color:var(--soft);padding:6px 0}
+#tip{position:fixed;z-index:60;background:#17201d;color:#fff;font-size:13px;padding:5px 9px;border-radius:6px;pointer-events:none;display:none}
+
+/* A: sheet with tabs */
+.A{--acc:#1f5c45;height:100%;display:grid;grid-template:auto 1fr auto/minmax(0,1fr)}
+.A header{padding:14px 14px 10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+.A h1{font-size:20px}
+.A nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);background:#fff}
+.A nav button{border-radius:0;padding:14px 4px;color:var(--soft);font-weight:600;border-top:3px solid transparent}
+.A nav button[aria-current=page]{color:var(--acc);border-top-color:var(--acc)}
+.A .page{padding:16px 14px}.A .page section{margin-bottom:34px}
+.A .new{position:sticky;top:0;z-index:2}
+.A th{position:sticky;top:0;z-index:2}
+.A tr.inv td{background:#e9f0ed;padding:8px}
+.A tr.fresh td{background:#d3ecdf}
+.A .wide{display:none}
+.A .toast{position:absolute;left:12px;right:12px;bottom:66px;z-index:5;background:#17201d;color:#fff;padding:12px 14px;border-radius:8px;display:flex;gap:10px;align-items:center}
+@container (min-width:800px){
+  .A{grid-template:auto 1fr/190px minmax(0,1fr)}
+  .A header{grid-column:1/3}
+  .A nav{grid-area:2/1;display:block;border:0;border-right:1px solid var(--line);padding-top:10px}
+  .A nav button{display:block;width:100%;text-align:left;padding:11px 18px;border-top:0;border-left:3px solid transparent}
+  .A nav button[aria-current=page]{border-left-color:var(--acc);background:#e9f0ed}
+  .A main{grid-area:2/2}
+  .A .wide{display:table-cell}
+  .A .page{display:grid;grid-template-columns:1fr 1fr;gap:0 48px;padding:24px 28px;max-width:1150px}
+  .A .page .full{grid-column:1/3}
+  .A .toast{left:auto;right:20px;bottom:20px;max-width:440px}
+}
+
+/* B: one page */
+.B{--acc:#a8341c;height:100%;background:#dde4e6;display:grid;grid-template:1fr auto/minmax(0,1fr)}
+.B main{padding:18px 14px 24px}
+.B .hero{font-size:52px;font-weight:700;letter-spacing:-.03em;line-height:1.05;margin:2px 0 4px}
+.B .block{background:#fff;border-radius:12px;padding:14px;margin:14px 0}
+.B .attn button{display:block;width:100%;text-align:left;padding:9px 0;border-bottom:1px solid var(--line);border-radius:0}
+.B .attn button:last-child{border:0}
+.B .slip{background:#fff;margin:0 0 12px;padding:12px 14px 20px;--m:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/12px 100%;-webkit-mask:var(--m);mask:var(--m)}
+.B .slip>button.head{display:flex;justify-content:space-between;gap:10px;width:100%;padding:0;text-align:left}
+.B .slip.fresh{box-shadow:inset 5px 0 var(--acc)}
+.B .slip.dup{background:var(--warn-bg)}
+.B .slip table{margin-top:10px;border-top:1px dashed #9aa5a2}
+.B .slip input.cell{padding:7px 4px}
+.B .askbar{background:#fff;padding:10px 12px;border-top:1px solid #c3cccf}
+.B .askbar form{display:flex;gap:8px}
+.B .ans{padding:6px 4px 12px;max-height:46cqh}
+@container (min-width:800px){
+  .B main{display:grid;grid-template-columns:1.15fr 1fr;gap:0 32px;align-content:start;padding:24px 32px}
+  .B .askbar{padding:12px 32px}.B .ans{max-height:300px;overflow:auto}
+}
+
+/* C: chat */
+.C{--acc:#2f45b8;height:100%;display:grid;grid-template:auto 1fr/minmax(0,1fr);background:#eef0f8}
+.C header{background:#fff;padding:10px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.C .seg{background:#e6e9f4;border-radius:9px;padding:3px}
+.C .seg button{padding:5px 14px}.C .seg button[aria-pressed=true]{background:#fff;font-weight:600}
+.C .chat{display:grid;grid-template:1fr auto/minmax(0,1fr);min-height:0}
+.C .thread{padding:14px;display:flex;flex-direction:column;gap:10px}
+.C .msg{background:#fff;border-radius:4px 14px 14px 14px;padding:11px 13px;max-width:94%;align-self:flex-start}
+.C .msg.rich{width:94%}
+.C .msg.me{align-self:flex-end;background:var(--acc);color:#fff;border-radius:14px 14px 4px 14px}
+.C .composer{background:#fff;padding:9px 10px 12px;border-top:1px solid var(--line)}
+.C .composer form{display:flex;gap:8px}
+.C .sheet{background:#fff;min-height:0;display:none;grid-template:auto 1fr/minmax(0,1fr)}
+.C .sheet table{min-width:930px}
+.C .sheet th{position:sticky;top:0;z-index:1}
+.C .sheet td,.C .sheet th{border-right:1px solid var(--line)}
+.C .sheet tr.fresh{background:#e3e8fb}.C .sheet tr.bad{background:var(--warn-bg)}
+.C.show-sheet .chat{display:none}.C.show-sheet .sheet{display:grid}
+@container (min-width:800px){
+  .C{grid-template-columns:390px minmax(0,1fr)}
+  .C header{grid-column:1/3}.C .seg{display:none}
+  .C .chat,.C.show-sheet .chat{display:grid;border-right:1px solid var(--line)}.C .sheet{display:grid}
+}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 9px;scrollbar-width:none}
+.chips button{white-space:nowrap;border:1px solid var(--line);background:#fff;font-size:13px;padding:6px 11px;border-radius:99px}
+input.q{flex:1;min-width:0;border:1px solid #aeb8b5;border-radius:8px;padding:9px 12px;background:#fff}
+
+dialog{border:0;border-radius:12px;padding:18px;width:350px;max-width:92vw;max-height:86vh;--acc:#1f5c45}
+dialog::backdrop{background:#17201d99}
+.paper{border:1px solid var(--line);padding:16px 12px;margin:12px 0;font:12px/1.5 ui-monospace,Consolas,monospace;background:#fbfaf6;transform:rotate(-.6deg)}
+.paper td{border:0;padding:2px 4px}
+
+/* prototype bar, not part of the design */
+#bar{position:fixed;z-index:50;bottom:10px;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:99px;padding:5px 10px;display:flex;gap:6px;align-items:center;box-shadow:0 4px 18px #0006;font-size:13px;white-space:nowrap;max-width:calc(100vw - 16px);overflow-x:auto}
+#bar button{padding:6px 10px}#bar button:hover{background:#333}#bar button[aria-pressed=true]{background:#fff;color:#111}
+#bar select{background:#333;border:0;border-radius:6px;padding:5px}
+#bar b{min-width:150px;text-align:center}#bar hr{width:1px;height:20px;border:0;background:#555;margin:0 4px}
+</style>
+</head>
+<body>
+<div id="stage"><div id="app"></div></div>
+<dialog id="dlg"></dialog>
+<div id="tip"></div>
+<div id="bar" role="toolbar" aria-label="Prototype controls">
+  <button data-act="prev" aria-label="Previous design">&#8592;</button><b id="vname"></b><button data-act="next" aria-label="Next design">&#8594;</button>
+  <hr><button data-act="size" data-v="phone">Phone</button><button data-act="size" data-v="laptop">Laptop</button>
+  <hr><label>New invoice gives <select id="kind"><option value="ok">a good one</option><option value="dup">a duplicate</option><option value="bad">a misread total</option></select></label>
+</div>
+<script>
+'use strict';
+// ---------- made-up data ----------
+const SUP = ['Northside Dairy','Riverbend Coffee','Harvest Lane Produce','Corner Packaging'];
+// [description, base quantity, step, price, later price, invoice index when it rises, GST applies]
+const PLAN = [
+  {pre:'ND',n:4410,start:'2026-10-02',every:7,count:12,items:[['Full cream milk 2L',40,2,310,355,7,0],['Oat milk 1L',24,2,340,340,0,0],['Butter 500g',8,1,690,725,5,0]]},
+  {pre:'RC',n:871,start:'2026-10-07',every:14,count:6,items:[['House blend beans 1kg',14,1,2700,2950,3,0],['Decaf beans 1kg',3,1,3100,3100,0,0]]},
+  {pre:'HL',n:20518,start:'2026-10-05',every:7,count:11,items:[['Avocados tray',3,1,3200,3200,0,0],['Tomatoes 5kg',4,1,1850,1790,6,0],['Free range eggs 15 dozen',2,1,7200,7650,8,0],['Baby spinach 1kg',5,1,1100,1100,0,0]]},
+  {pre:'CP',n:336,start:'2026-10-12',every:28,count:3,items:[['Takeaway cups 8oz, box 1000',2,0,9800,9800,0,1],['Napkins, carton',1,0,4250,4250,0,1],['Lids, box 1000',2,0,5400,5400,0,1]]},
+];
+let id = 0;
+const item = (desc,qty,price,amount=qty*price) => ({id:++id,desc,qty,price,amount});
+const mkInv = (s,no,date,items,gst=0,total) => ({id:++id,s:SUP[s],no,date,items,gst,total:total ?? sum(items,x=>x.amount)+gst});
+const sum = (a,f) => a.reduce((t,x)=>t+f(x),0);
+const addDays = (d,n) => new Date(Date.parse(d)+n*864e5).toISOString().slice(0,10);
+let invoices = PLAN.flatMap((p,s)=>Array.from({length:p.count},(_,i)=>{
+  const items = p.items.map(([d,q,st,a,b,when],j)=>item(d,q+((i*7+j*3)%5-2)*st,when&&i>=when?b:a));
+  return mkInv(s,p.pre+'-'+(p.n+i),addDays(p.start,i*p.every),items,p.items[0][6]?Math.round(sum(items,x=>x.amount)/10):0);
+}));
+
+// ---------- shared helpers ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const $$ = c => (c<0?'-':'')+'$'+(Math.abs(c)/100).toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});
+const $0 = c => '$'+Math.round(c/100).toLocaleString('en-AU');
+const day = d => new Date(d).toLocaleDateString('en-AU',{day:'numeric',month:'short',timeZone:'UTC'});
+const MON = {'2026-10':'October','2026-11':'November','2026-12':'December'};
+const plural = (n,w) => n+' '+w+(n===1?'':'s');
+const norm = s => s.trim().toLowerCase().replace(/\s+/g,' ');
+const sorted = () => [...invoices].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+const off = v => { const t=sum(v.items,x=>x.amount); return Math.min(Math.abs(t-v.total),Math.abs(t-(v.total-v.gst)))>5; };
+const dupOf = v => invoices.find(x=>norm(x.s)===norm(v.s)&&(v.no?norm(x.no)===norm(v.no):x.date===v.date&&x.total===v.total));
+const spend = f => sum(invoices.filter(f),v=>v.total);
+const rowsOf = f => sorted().flatMap(v=>v.items.filter(i=>f(v,i)).map(i=>({v,i})));
+const warnText = v => `Numbers don't add up. Line items come to ${$$(sum(v.items,x=>x.amount)+v.gst)}${v.gst?' with GST':''}, the invoice says ${$$(v.total)}.`;
+function topItems(){
+  const m={}; invoices.forEach(v=>v.items.forEach(i=>{const k=norm(i.desc);(m[k]??={desc:i.desc,c:0}).c+=i.amount}));
+  return Object.values(m).sort((a,b)=>b.c-a.c).slice(0,10);
+}
+function rises(){
+  const m={}; sorted().reverse().forEach(v=>v.items.forEach(i=>{const k=norm(v.s)+'|'+norm(i.desc);const r=m[k]??={desc:i.desc,s:v.s,from:i.price};r.to=i.price;r.when=r.last===i.price?r.when:v.date;r.last=i.price}));
+  return Object.values(m).filter(r=>r.to>r.from).map(r=>({...r,pct:(r.to/r.from-1)*100})).sort((a,b)=>b.pct-a.pct);
+}
+
+// ---------- charts (shared so only the layout differs) ----------
+function monthChart(){
+  const names=[...new Set([...SUP,...invoices.map(v=>v.s)])];
+  const groups=[...SUP,...(names.length>4?['Other suppliers']:[])];
+  const val=(m,g)=>spend(v=>v.date.startsWith(m)&&(SUP.includes(g)?v.s===g:!SUP.includes(v.s)));
+  const col=k=>k<4?`var(--c${k})`:'#8a9490';
+  const tot=m=>sum(groups,g=>val(m,g)), max=Math.max(...Object.keys(MON).map(tot),1);
+  return `<div class="legend">${groups.map((g,k)=>`<span><i style="background:${col(k)}"></i>${g}</span>`).join('')}</div>`+
+  Object.keys(MON).map(m=>`<div class="mon"><span>${MON[m].slice(0,3)}</span><div class="track"><div class="stack" style="width:${tot(m)/max*78}%">${groups.map((g,k)=>val(m,g)?`<span tabindex="0" style="flex:${val(m,g)};background:${col(k)}" data-tip="${g}, ${MON[m]}: ${$$(val(m,g))}" aria-label="${g}, ${MON[m]}: ${$$(val(m,g))}"></span>`:'').join('')}</div><b>${$0(tot(m))}</b></div></div>`).join('')+
+  `<p class="soft small">December is up to today, 19 Dec.</p><details><summary>Show as a table</summary><div class="scroll"><table class="plain"><tr><th>Supplier</th>${Object.values(MON).map(m=>`<th class="num">${m.slice(0,3)}</th>`).join('')}</tr>${groups.map(g=>`<tr><td>${g}</td>${Object.keys(MON).map(m=>`<td class="num">${$0(val(m,g))}</td>`).join('')}</tr>`).join('')}</table></div></details>`;
+}
+function topChart(n=10){
+  const t=topItems().slice(0,n), max=t[0]?.c||1;
+  return t.map(x=>`<div class="top"><div class="row between"><span>${esc(x.desc)}</span><b>${$0(x.c)}</b></div><div class="bar" style="width:${x.c/max*100}%"></div></div>`).join('');
+}
+const riseList = () => rises().map(r=>`<div class="rise"><div><b>${esc(r.desc)}</b><div class="soft small">${esc(r.s)}, since ${day(r.when)}</div></div><div class="num"><b class="p">Up ${r.pct.toFixed(1)}%</b><div class="soft small">${$$(r.from)} to ${$$(r.to)}</div></div></div>`).join('')||'<p class="soft">No price rises in the last 3 months.</p>';
+
+// ---------- canned questions (the real app uses an AI model) ----------
+const QS = ['How much did I spend on milk last month?','Which prices went up?','Who do I spend the most with?','How much was my rent?'];
+function answer(q){
+  const t=norm(q);
+  if(/milk/.test(t)){const r=rowsOf((v,i)=>/milk/i.test(i.desc)&&v.date.startsWith('2026-11'));return{text:`You spent ${$$(sum(r,x=>x.i.amount))} on milk in November.`,rows:r}}
+  if(/price|went up|dearer|increase/.test(t)){const r=rises();return{text:r.length?`${plural(r.length,'item')} went up. The biggest rise was ${r[0].desc}, up ${r[0].pct.toFixed(1)}%.`:'No prices went up.',html:riseList()}}
+  if(/who|most with|supplier/.test(t)){const l=[...new Set(invoices.map(v=>v.s))].map(s=>[s,spend(v=>v.s===s)]).sort((a,b)=>b[1]-a[1]);if(l[0])return{text:`${l[0][0]}. You've spent ${$$(l[0][1])} with them since October.`,rows:rowsOf(v=>v.s===l[0][0])}}
+  if(/rent/.test(t))return{text:"The sheet can't answer that. It only holds supplier invoices, and none of them mention rent."};
+  return{text:'This prototype only answers the suggested questions. The real app will take any question about the sheet.'};
+}
+const answerHtml = a => `<p><b>${esc(a.text)}</b></p>${a.html||''}${a.rows?`<details><summary>Show the ${plural(a.rows.length,'row')} behind this</summary><div class="scroll" style="max-height:220px"><table class="plain">${a.rows.map(({v,i})=>`<tr><td>${day(v.date)}</td><td>${esc(i.desc)}</td><td class="num">${i.qty}</td><td class="num">${$$(i.amount)}</td></tr>`).join('')}</table></div></details>`:''}`;
+
+// ---------- editable cells ----------
+const cell = (o,f,label,cls='') => {
+  const money=['price','amount','gst','total'].includes(f), n=money||f==='qty';
+  return `<input class="cell ${n?'num':''} ${cls}" id="c${o.id}${f}" data-id="${o.id}" data-f="${f}" aria-label="${label}" ${f==='date'?'type="date"':''} ${n?'inputmode="decimal"':''} value="${esc(money?(o[f]/100).toFixed(2):o[f])}">`;
+};
+const actions = v => `<button class="link" data-act="photos" data-id="${v.id}">Photo</button><button class="link danger" data-act="del" data-id="${v.id}">Delete</button>`;
+
+// ---------- state ----------
+const P = new URLSearchParams(location.search);
+const NAMES = {A:'Sheet with tabs',B:'One page',C:'Chat'};
+let variant = NAMES[P.get('variant')]?P.get('variant'):'A', size = P.get('size')==='laptop'?'laptop':'phone';
+let tab='sheet', reading=false, note=null, dup=null, fresh=null, open=null, all=false, ans=null, cView='chat', thread=[];
+
+// ---------- A: sheet with tabs ----------
+function VariantA(){
+  const page = {
+    sheet:()=>`<table><thead><tr><th class="wide">Date</th><th class="wide">Supplier</th><th>Item</th><th class="num" style="width:54px">Qty</th><th class="num" style="width:76px">Price</th><th class="num" style="width:88px">Amount</th></tr></thead><tbody>${sorted().map(v=>`
+      <tr class="inv ${fresh===v.id?'fresh':''}"><td colspan="6"><div class="row between"><b>${esc(v.s)}</b><b>${$$(v.total)}</b></div><div class="row between"><span class="soft small">${day(v.date)}, ${esc(v.no)}${v.gst?`, GST ${$$(v.gst)}`:''}</span><span>${actions(v)}</span></div>${off(v)?`<div class="warn">${warnText(v)}</div>`:''}</td></tr>
+      ${v.items.map(i=>`<tr><td class="wide pad soft">${day(v.date)}</td><td class="wide pad soft">${esc(v.s)}</td><td>${cell(i,'desc','Item')}</td><td>${cell(i,'qty','Quantity')}</td><td>${cell(i,'price','Unit price')}</td><td>${cell(i,'amount','Amount')}</td></tr>`).join('')}`).join('')}</tbody></table>`,
+    analytics:()=>`<div class="page"><section class="full"><h2>Spend by month</h2>${monthChart()}</section><section><h2>Price rises</h2><p class="soft small">Latest price against the first one since October</p>${riseList()}</section><section><h2>Top 10 items by spend</h2>${topChart()}</section></div>`,
+    ask:()=>`<div class="page"><section class="full"><h2>Ask about your invoices</h2><form data-ask class="row" style="margin:12px 0;flex-wrap:nowrap"><input class="q" id="q" aria-label="Your question" placeholder="Type a question"><button class="pri">Ask</button></form><div class="row">${QS.map(q=>`<button class="sec small" data-act="q" data-q="${q}">${q}</button>`).join('')}</div>${ans?`<div style="margin-top:24px"><p class="soft">${esc(ans.q)}</p>${answerHtml(ans)}</div>`:''}</section></div>`
+  };
+  return `<div class="A"><header><h1>Docket</h1><div class="row">${tab==='sheet'?'<button class="link" data-act="csv">Download</button>':''}<button class="pri" data-act="new" ${reading?'disabled':''}>New invoice</button></div></header>
+  <main class="scroll" data-scroll="A${tab}">${page[tab]()}</main>
+  <nav>${[['sheet','Sheet'],['analytics','Analytics'],['ask','Ask']].map(([k,l])=>`<button data-act="tab" data-v="${k}" ${tab===k?'aria-current="page"':''}>${l}</button>`).join('')}</nav>
+  ${reading?'<div class="toast" role="status"><span class="spin"></span>Reading the invoice</div>':note?`<div class="toast" role="status">${esc(note)}</div>`:''}</div>`;
+}
+
+// ---------- B: one page ----------
+function VariantB(){
+  const list=sorted(), r=rises(), bad=list.filter(off), dec=spend(v=>v.date.startsWith('2026-12'));
+  const slip = v => { const o=open===v.id; return `<article class="slip ${fresh===v.id?'fresh':''}" id="slip${v.id}"><button class="head" data-act="open" data-id="${v.id}" aria-expanded="${o}"><span><b>${esc(v.s)}</b><br><span class="soft small">${day(v.date)}, ${plural(v.items.length,'item')}</span></span><b>${$$(v.total)}</b></button>${off(v)?`<div class="warn" style="margin-top:8px">${warnText(v)}</div>`:''}
+    ${o?`<table><tr><th>Item</th><th class="num" style="width:44px">Qty</th><th class="num" style="width:66px">Price</th><th class="num" style="width:74px">Amount</th></tr>${v.items.map(i=>`<tr><td>${cell(i,'desc','Item')}</td><td>${cell(i,'qty','Quantity')}</td><td>${cell(i,'price','Unit price')}</td><td>${cell(i,'amount','Amount')}</td></tr>`).join('')}<tr><td class="pad soft" colspan="3">GST</td><td>${cell(v,'gst','GST')}</td></tr><tr><td class="pad" colspan="3"><b>Total</b></td><td>${cell(v,'total','Total')}</td></tr></table><div class="row between" style="margin-top:6px"><span class="soft small">Invoice ${esc(v.no)}</span><span>${actions(v)}</span></div>`:''}</article>`};
+  return `<div class="B"><main class="scroll" data-scroll="B"><div>
+    <p class="soft">Spent in December so far</p><p class="hero">${$0(dec)}</p><p class="soft">November came to ${$0(spend(v=>v.date.startsWith('2026-11')))}</p>
+    <div class="block attn"><h2>Worth a look</h2>${bad.map(v=>`<button data-act="jump" data-id="${v.id}"><b>${esc(v.s)}, ${day(v.date)}</b><br><span class="small">Numbers don't add up. Tap to fix.</span></button>`).join('')}${r.slice(0,3).map(x=>`<button data-act="q" data-q="Which prices went up?"><b>${esc(x.desc)}</b> is up ${x.pct.toFixed(1)}%<br><span class="soft small">${$$(x.from)} to ${$$(x.to)} at ${esc(x.s)}</span></button>`).join('')}</div>
+    <div class="block"><h2>Spend by month</h2>${monthChart()}</div><div class="block"><h2>Top 10 items by spend</h2>${topChart()}</div></div>
+    <div><div class="row between" style="margin:8px 0 10px"><h2>Invoices</h2><button class="link" data-act="csv">Download</button></div>
+    ${reading?'<div class="slip row" role="status"><span class="spin"></span>Reading the invoice</div>':''}
+    ${dup?`<div class="slip dup" role="alert"><b>You already have this one</b><p class="small">${esc(dup.s)}, ${esc(dup.no)}, ${$$(dup.total)}. It hasn't been added.</p><div class="row" style="margin-top:8px"><button class="pri" data-act="skip">Leave it out</button><button class="sec" data-act="anyway">Add anyway</button></div></div>`:''}
+    ${(all?list:list.slice(0,6)).map(slip).join('')}${all?'':`<button class="sec" style="width:100%" data-act="all">Show all ${list.length} invoices</button>`}</div></main>
+  <div class="askbar">${ans?`<div class="ans scroll"><div class="row between" style="flex-wrap:nowrap"><span class="soft small">${esc(ans.q)}</span><button class="link" data-act="clear">Close</button></div>${answerHtml(ans)}</div>`:`<div class="chips">${QS.map(q=>`<button data-act="q" data-q="${q}">${q}</button>`).join('')}</div>`}
+  <form data-ask><input class="q" id="q" aria-label="Your question" placeholder="Ask about your invoices"><button class="pri" type="button" data-act="new" ${reading?'disabled':''}>New invoice</button></form></div></div>`;
+}
+
+// ---------- C: chat ----------
+function VariantC(){
+  const r=rises();
+  const msgs={
+    hello:()=>`<p>You've spent <b>${$$(spend(v=>v.date.startsWith('2026-12')))}</b> in December so far, across ${plural(invoices.filter(v=>v.date.startsWith('2026-12')).length,'invoice')}.</p>${r[0]?`<p style="margin-top:6px">${plural(r.length,'price')} went up since October. ${esc(r[0].desc)} rose the most, ${r[0].pct.toFixed(1)}%.</p>`:''}`,
+    added:m=>{const v=invoices.find(x=>x.id===m.id);return v?`<p><b>Added ${plural(v.items.length,'row')} from ${esc(v.s)}</b></p><table class="plain" style="margin:8px 0">${v.items.map(i=>`<tr><td>${esc(i.desc)}</td><td class="num">${i.qty}</td><td class="num">${$$(i.amount)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td></td><td class="num"><b>${$$(v.total)}</b></td></tr></table>${off(v)?`<div class="warn">${warnText(v)}</div>`:''}<div class="row"><button class="link" data-act="cview" data-v="sheet">Open the sheet</button>${actions(v)}</div>`:'<p class="soft">You deleted this invoice.</p>'},
+    dup:m=>`<p><b>You already have this one</b></p><p>${esc(m.v.s)}, ${esc(m.v.no)}, ${$$(m.v.total)}.</p>${dup===m.v?'<div class="row" style="margin-top:8px"><button class="pri" data-act="skip">Leave it out</button><button class="sec" data-act="anyway">Add anyway</button></div>':`<p class="soft">${m.done}</p>`}`,
+    ans:m=>answerHtml(m.a), month:()=>`<h2>Spend by month</h2>${monthChart()}`, top:()=>`<h2>Top 10 items by spend</h2>${topChart()}`, rise:()=>`<h2>Price rises</h2>${riseList()}`
+  };
+  return `<div class="C ${cView==='sheet'?'show-sheet':''}"><header><b style="font-size:18px">Docket</b><div class="seg"><button data-act="cview" data-v="chat" aria-pressed="${cView==='chat'}">Chat</button><button data-act="cview" data-v="sheet" aria-pressed="${cView==='sheet'}">Sheet</button></div></header>
+  <div class="chat"><div class="thread scroll" data-scroll="Cthread" aria-live="polite">${[{k:'hello'},...thread].map(m=>m.k==='me'?`<div class="msg me">${esc(m.t)}</div>`:`<div class="msg ${['hello','dup'].includes(m.k)?'':'rich'}">${msgs[m.k](m)}</div>`).join('')}${reading?'<div class="msg row"><span class="spin"></span>Reading the invoice</div>':''}</div>
+  <div class="composer"><div class="chips"><button data-act="say" data-k="month" data-q="Spend by month">Spend by month</button><button data-act="say" data-k="top" data-q="Top 10 items">Top 10 items</button><button data-act="say" data-k="rise" data-q="Price rises">Price rises</button>${QS.filter(q=>!/prices/.test(q)).map(q=>`<button data-act="q" data-q="${q}">${q}</button>`).join('')}</div>
+  <form data-ask><button class="pri" type="button" data-act="new" ${reading?'disabled':''}>New invoice</button><input class="q" id="q" aria-label="Your question" placeholder="Ask a question"><button class="sec">Send</button></form></div></div>
+  <div class="sheet"><div class="row between" style="padding:8px 12px"><h2>Sheet</h2><button class="link" data-act="csv">Download</button></div><div class="scroll" data-scroll="Csheet"><table><thead><tr><th>Date</th><th>Supplier</th><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th>Invoice total and actions</th></tr></thead><tbody>
+  ${sorted().map(v=>v.items.map((i,n)=>`<tr class="${off(v)?'bad':fresh===v.id?'fresh':''}"><td style="width:132px">${n?`<span class="pad soft" style="display:block;padding:8px">${day(v.date)}</span>`:cell(v,'date','Date')}</td><td style="width:165px">${n?`<span class="soft" style="display:block;padding:8px">${esc(v.s)}</span>`:cell(v,'s','Supplier')}</td><td>${cell(i,'desc','Item')}</td><td style="width:56px">${cell(i,'qty','Quantity')}</td><td style="width:80px">${cell(i,'price','Unit price')}</td><td style="width:84px">${cell(i,'amount','Amount')}</td><td class="pad" style="width:195px">${n===0?`<b>${$$(v.total)}</b> ${actions(v)}`:n===1&&off(v)?"<b class='small'>Doesn't add up</b>":''}</td></tr>`).join('')).join('')}</tbody></table></div></div></div>`;
+}
+
+// ---------- render and actions ----------
+function render(bottom){
+  const at={}; document.querySelectorAll('[data-scroll]').forEach(e=>at[e.dataset.scroll]=[e.scrollTop,e.scrollLeft]);
+  const f=document.activeElement?.id, typed=$('#q')?.value;
+  $('#stage').className=size; $('#app').innerHTML={A:VariantA,B:VariantB,C:VariantC}[variant]();
+  document.querySelectorAll('[data-scroll]').forEach(e=>{[e.scrollTop,e.scrollLeft]=at[e.dataset.scroll]||[0,0]});
+  if(bottom){const t=$('.thread'); if(t)t.scrollTop=t.scrollHeight;}
+  if(typed&&$('#q'))$('#q').value=typed;
+  if(f&&f!==document.activeElement?.id)document.getElementById(f)?.focus({preventScroll:true});
+  $('#vname').textContent=variant+' ('+NAMES[variant]+')';
+  document.querySelectorAll('#bar [data-act=size]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===size));
+}
+function go(v,s){
+  variant=v; size=s; $('#tip').style.display='none';
+  try{history.replaceState(null,'','?variant='+v+'&size='+s)}catch{location.search='?variant='+v+'&size='+s;return}
+  render(true);
+}
+const cycle = d => { const k=Object.keys(NAMES); go(k[(k.indexOf(variant)+d+k.length)%k.length],size); };
+let timer;
+function say(t){ note=t; clearTimeout(timer); timer=setTimeout(()=>{note=null;render()},5000); }
+function add(v){
+  invoices.push(v); fresh=v.id; open=v.id; thread.push({k:'added',id:v.id}); tab='sheet';
+  say(off(v)?`Added ${v.s}, but the numbers don't add up. Check the amounts.`:`Added ${plural(v.items.length,'row')} from ${v.s}, ${$$(v.total)}.`);
+  render(true);
+  const m=$('.A main'); if(m)m.scrollTop=0;
+  document.getElementById('slip'+v.id)?.scrollIntoView({block:'center'});
+}
+let nextNo=4422;
+function newInvoice(){
+  if(dup)settle('Left out.');
+  const kind=$('#kind').value;
+  ans=null; reading=true; thread.push({k:'me',t:'Photo of an invoice, 1 page'}); render(true); $('.B .slip')?.scrollIntoView({block:'center'});
+  setTimeout(()=>{
+    reading=false;
+    const last=sorted().find(v=>v.s===SUP[1]);
+    const v = kind==='dup'&&last ? {...last,id:++id,items:last.items.map(i=>({...i,id:++id}))}
+      : kind==='bad' ? mkInv(2,'HL-'+(20529+nextNo++-4422),'2026-12-19',[item('Avocados tray',3,3200),item('Tomatoes 5kg',4,1790,1760),item('Baby spinach 1kg',5,1100)],0,22260)
+      : mkInv(0,'ND-'+nextNo++,'2026-12-19',[item('Full cream milk 2L',42,355),item('Oat milk 1L',26,340),item('Butter 500g',9,725)]);
+    if(!dupOf(v))return add(v);
+    dup=v; thread.push({k:'dup',v}); render(true);
+    if(variant==='A')dialog(`<h2>You already have this one</h2><p style="margin:8px 0 16px">${esc(v.s)}, ${esc(v.no)}, ${$$(v.total)}. It hasn't been added.</p><div class="row"><button class="pri" data-act="skip">Leave it out</button><button class="sec" data-act="anyway">Add anyway</button></div>`);
+    else $('.B .dup')?.scrollIntoView({block:'center'});
+  },1200);
+}
+function settle(done){ const m=thread.find(m=>m.v===dup); if(m)m.done=done; const v=dup; dup=null; return v; }
+function dialog(h){ $('#dlg').innerHTML=h; if(!$('#dlg').open)$('#dlg').showModal(); }
+$('#dlg').addEventListener('close',()=>{ if(dup){settle('Left out.');render()} });
+function ask(q){ const a={...answer(q),q}; ans=a; thread.push({k:'me',t:q},{k:'ans',a}); if($('#q'))$('#q').value=''; render(true); }
+function csv(){
+  const safe=s=>'"'+String(s).replace(/^([=+\-@\t\r])/,"'$1").replace(/"/g,'""')+'"';
+  const out=[['Date','Supplier','Invoice','Item','Qty','Unit price','Amount'],...rowsOf(()=>true).map(({v,i})=>[v.date,v.s,v.no,i.desc,i.qty,(i.price/100).toFixed(2),(i.amount/100).toFixed(2)])];
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([out.map(r=>r.map(safe).join(',')).join('\n')],{type:'text/csv'})); a.download='docket-prototype.csv'; a.click();
+}
+const ACT={
+  prev:()=>cycle(-1), next:()=>cycle(1), size:d=>go(variant,d.v),
+  tab:d=>{tab=d.v;render()}, cview:d=>{cView=d.v;render()}, all:()=>{all=true;render()}, clear:()=>{ans=null;render()},
+  open:d=>{open=open===+d.id?null:+d.id;render()},
+  jump:d=>{open=+d.id;all=true;render();document.getElementById('slip'+d.id)?.scrollIntoView({block:'center'})},
+  new:newInvoice, q:d=>ask(d.q), say:d=>{thread.push({k:'me',t:d.q},{k:d.k});render(true)}, csv,
+  skip:()=>{settle('Left out.');$('#dlg').close();render()},
+  anyway:()=>{const v=settle('Added anyway.');$('#dlg').close();add(v)},
+  close:()=>$('#dlg').close(),
+  del:d=>{const v=invoices.find(x=>x.id===+d.id);dialog(`<h2>Delete this invoice?</h2><p style="margin:8px 0 16px">${esc(v.s)}, ${day(v.date)}, ${$$(v.total)}. This removes its ${plural(v.items.length,'row')} and photo. You can't undo it.</p><div class="row"><button class="pri" style="background:#a92626" data-act="delyes" data-id="${v.id}">Delete invoice</button><button class="sec" data-act="close">Keep it</button></div>`)},
+  delyes:d=>{invoices=invoices.filter(v=>v.id!==+d.id);$('#dlg').close();say('Invoice deleted.');render()},
+  photos:d=>{const v=invoices.find(x=>x.id===+d.id);dialog(`<div class="row between"><h2>Page 1 of 1</h2><button class="link" data-act="close">Close</button></div><div class="paper"><b>${esc(v.s)}</b><br>TAX INVOICE ${esc(v.no)}<br>${day(v.date)} 2026<table style="margin:10px 0">${v.items.map(i=>`<tr><td>${i.qty} x ${esc(i.desc)}</td><td class="num">${(i.qty*i.price/100).toFixed(2)}</td></tr>`).join('')}</table>GST ${$$(v.gst)}<br><b>TOTAL ${$$(v.total)}</b></div><p class="soft small">Drawn for the prototype. The real app shows your photo here.</p>`)},
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)ACT[b.dataset.act](b.dataset)});
+document.addEventListener('submit',e=>{e.preventDefault();const q=e.target.querySelector('#q')?.value.trim();if(q)ask(q)});
+document.addEventListener('change',e=>{
+  const {id:k,f}=e.target.dataset; if(!f)return;
+  const o=invoices.flatMap(v=>[v,...v.items]).find(x=>x.id===+k), raw=e.target.value.trim();
+  let v=raw;
+  if(['price','amount','gst','total','qty'].includes(f)){const n=raw===''?NaN:Number(raw.replace(/[$,]/g,''));v=!Number.isFinite(n)||n<0?null:f==='qty'?n:Math.round(n*100)}
+  if(v===null||v==='')say('That value isn\'t valid, so the old one was kept.'); else {o[f]=v;if(note)note=null}
+  setTimeout(render,0); // let Tab move focus first
+});
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input,textarea,select,[contenteditable]')||$('#dlg').open)return;
+  if(e.key==='ArrowLeft')cycle(-1); if(e.key==='ArrowRight')cycle(1);
+});
+const tip=e=>{const t=e.target.closest?.('[data-tip]'),b=$('#tip');if(!t){b.style.display='none';return}
+  b.textContent=t.dataset.tip;b.style.display='block';const r=t.getBoundingClientRect();b.style.left=Math.max(6,Math.min(r.left+r.width/2-b.offsetWidth/2,innerWidth-b.offsetWidth-6))+'px';b.style.top=r.top-b.offsetHeight-6+'px'};
+document.addEventListener('mouseover',tip);document.addEventListener('focusin',tip);
+render(true);
+</script>
+</body>
+</html>
