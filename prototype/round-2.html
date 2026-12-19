@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, THROWAWAY. Not the real app.
+  Round 1 (index.html) picked design A, the sheet with tabs.
+  Round 2 asks: does an Excel-style sheet feel right, and which analytics page is easiest
+  for someone who doesn't read charts? Switch with ?analytics=1|2|3 or the bar at the bottom.
+    1  In plain words    a short report written as sentences
+    2  Pick a month      three columns, tap one to see what's in it
+    3  Questions         the questions an owner would ask, already answered
+  Made-up data, kept in memory. Reloading the page resets it. No AI, no server.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docket prototype, round 2</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#17201d;--soft:#5d6764;--line:#d5dbd9;--warn-bg:#fff3d6;--warn-ink:#6b4700;--acc:#1f5c45;--tint:#e9f0ed;--bar:#257de0}
+body{margin:0;background:#c9cfcd;color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;border-radius:8px;padding:8px 12px}
+button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+h1,h2,h3,p{margin:0} h2{font-size:17px}
+#stage{height:100vh;padding:12px 12px 68px;display:flex;justify-content:center}
+#app{container-type:inline-size;width:100%;height:100%;background:#fff;overflow:hidden;position:relative;border-radius:10px}
+#stage.phone #app{width:390px;max-width:100%;max-height:844px;margin:auto;border-radius:34px;border:8px solid #17201d}
+.scroll{overflow:auto;overscroll-behavior:contain;min-height:0}
+.soft{color:var(--soft)} .small{font-size:13px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.pri{background:var(--acc);color:#fff;font-weight:600} .pri:disabled{opacity:.55;cursor:default}
+.sec{border:1px solid var(--line);background:#fff}
+.link{padding:4px 6px;color:var(--acc);font-size:13px;font-weight:600}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .between{justify-content:space-between}
+.spin{width:16px;height:16px;border:2px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:s .8s linear infinite;flex:none}
+@keyframes s{to{transform:rotate(1turn)}}
+details summary{cursor:pointer;font-size:13px;color:var(--soft);padding:6px 0}
+
+/* frame */
+.A{height:100%;display:grid;grid-template:auto 1fr auto/minmax(0,1fr)}
+.A header{padding:14px 14px 10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+.A h1{font-size:20px}
+.A main{min-height:0}
+.A nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);background:#fff}
+.A nav button{border-radius:0;padding:14px 4px;color:var(--soft);font-weight:600;border-top:3px solid transparent}
+.A nav button[aria-current=page]{color:var(--acc);border-top-color:var(--acc)}
+#note{position:absolute;left:12px;right:12px;bottom:92px;z-index:5;background:#17201d;color:#fff;padding:12px 14px;border-radius:8px;display:flex;gap:10px;align-items:center}
+#note:empty{display:none}
+
+/* sheet */
+.sheet{height:100%;display:flex;flex-direction:column}
+.tools{display:flex;overflow-x:auto;scrollbar-width:none;padding:4px 6px;flex:none}
+.tools button{white-space:nowrap;font-size:13px;padding:6px 7px}.tools button:hover{background:var(--tint)}
+.tools .danger{color:#a92626}
+.entry{display:flex;border-block:1px solid var(--line);flex:none}
+.entry b{width:52px;padding:7px 0;text-align:center;font-size:13px;border-right:1px solid var(--line);background:#f4f6f5}
+.entry input{flex:1;min-width:0;border:0;padding:7px 10px;background:#fff}
+.entry input:focus-visible{outline-offset:-2px}
+#strip{flex:none;background:var(--warn-bg);color:var(--warn-ink);font-size:13px;padding:7px 12px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+#strip:empty{display:none}#strip button{color:inherit;text-decoration:underline;white-space:nowrap}
+#wrap{flex:1;background:#eef1f0}
+#grid{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%;background:#fff;user-select:none;-webkit-user-select:none;outline:none;font-size:14px}
+#grid.full{min-width:1080px}
+#grid th{position:sticky;top:0;z-index:3;height:22px;background:#eef1f0;color:var(--soft);font-size:11px;font-weight:500;text-align:center;padding:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+#grid tr.names th{top:22px;height:28px;font-size:13px;font-weight:600;color:var(--ink);text-align:left;padding:0 7px}
+#grid tr.names th.num{text-align:right}
+#grid tbody th,#grid thead th:first-child{left:0;z-index:2}#grid thead th:first-child{z-index:4}
+#grid th.on{background:#cfe0d8;color:var(--acc);font-weight:700}
+#grid td{height:31px;padding:0 7px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:cell;scroll-margin:52px 4px 4px 44px;position:relative}
+#grid td.void{background:#f7f9f8;cursor:default}
+#grid tr.band td{background:var(--tint)}#grid tr.band td.strong{font-weight:700}
+#grid tr.first td{border-top:1px solid #8b9995}
+#grid tr.fresh td{background:#d3ecdf}
+#grid td.bad{background:var(--warn-bg)!important;color:var(--warn-ink);font-weight:600}
+#grid td.sel{background:#d5e6f9!important}
+#grid td.act{box-shadow:inset 0 0 0 2px var(--acc);background:#fff!important}
+#grid td input{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0 7px;background:#fff;box-shadow:inset 0 0 0 2px var(--acc);outline:none;user-select:text;-webkit-user-select:text}
+#status{flex:none;min-height:26px;font-size:12px;padding:4px 12px;color:var(--soft);border-top:1px solid var(--line);display:flex;gap:16px;justify-content:flex-end;white-space:nowrap;overflow:hidden}
+
+/* analytics */
+.page{padding:18px 16px 30px}
+.say{font-size:23px;font-weight:650;line-height:1.25;letter-spacing:-.01em;text-wrap:balance}
+.card{padding:0 0 26px;margin-bottom:24px;border-bottom:1px solid var(--line)}.card:last-child{border:0}
+.card .say+p{margin-top:5px}
+.line{margin-top:12px}.line .row{flex-wrap:nowrap;gap:14px}.line b{white-space:nowrap}
+.line .b{height:12px;margin-top:4px;background:var(--bar);border-radius:0 4px 4px 0;min-width:2px}.line .b.old{background:#a9b6b2}
+.up{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}.up:last-child{border:0}.up>b{white-space:nowrap}
+.months{display:flex;gap:10px;height:230px;margin:14px 0 22px}
+.months button{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:8px 4px;gap:5px}
+.months button:hover{background:#f4f6f5}
+.months i{flex:none;width:min(70px,80%);background:#b9d4f3;border-radius:4px 4px 0 0}
+.months [aria-pressed=true]{background:var(--tint)}.months [aria-pressed=true] i{background:var(--bar)}
+.qa{border-bottom:1px solid var(--line)}
+.qa summary{display:block;list-style:none;padding:15px 34px 15px 0;position:relative;color:inherit;font-size:15px}
+.qa summary::-webkit-details-marker{display:none}
+.qa summary::after{content:"";position:absolute;right:8px;top:24px;width:8px;height:8px;border:solid var(--acc);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.qa[open] summary::after{transform:rotate(225deg);top:28px}
+.qa summary b{display:block;font-size:18px;line-height:1.3;margin-top:2px}
+.qa>div{padding:0 0 20px}
+
+/* ask */
+.ask{height:100%;display:grid;grid-template:1fr auto/minmax(0,1fr);background:#f1f5f3}
+.thread{padding:16px 14px;display:flex;flex-direction:column;gap:10px}
+.msg{background:#fff;border-radius:4px 14px 14px 14px;padding:10px 13px;max-width:88%;align-self:flex-start}
+.msg.me{align-self:flex-end;background:var(--acc);color:#fff;border-radius:14px 14px 4px 14px}
+.msg.in{animation:in .25s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.dots{display:flex;gap:5px;padding:14px}.dots i{width:7px;height:7px;border-radius:50%;background:#7b8783;animation:d 1.2s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes d{0%,60%,100%{transform:none;opacity:.45}30%{transform:translateY(-5px);opacity:1}}
+.composer{background:#fff;padding:10px 12px 12px;border-top:1px solid var(--line)}.composer form{display:flex;gap:8px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 9px;scrollbar-width:none}
+.chips button{white-space:nowrap;border:1px solid var(--line);background:#fff;font-size:13px;padding:6px 11px;border-radius:99px}
+input.q{flex:1;min-width:0;border:1px solid #aeb8b5;border-radius:8px;padding:9px 12px;background:#fff}
+.plain{font-size:13px;border-collapse:collapse;width:100%}.plain td{padding:5px 8px;border-bottom:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:4s}.dots i,.msg.in{animation:none}}
+
+@container (min-width:800px){
+  .A{grid-template:auto 1fr/170px minmax(0,1fr)}
+  .A header{grid-column:1/3}
+  .A nav{grid-area:2/1;display:block;border:0;border-right:1px solid var(--line);padding-top:10px}
+  .A nav button{display:block;width:100%;text-align:left;padding:11px 18px;border-top:0;border-left:3px solid transparent}
+  .A nav button[aria-current=page]{border-left-color:var(--acc);background:var(--tint)}
+  .A main{grid-area:2/2}
+  #note{left:auto;right:20px;bottom:40px;max-width:440px}
+  .page{padding:28px 32px;max-width:1080px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:0 56px}
+  .narrow{max-width:760px}
+  .months{height:330px}
+  .thread{padding:22px 28px}.msg{max-width:620px}.composer{padding:12px 28px}
+}
+
+dialog{border:0;border-radius:12px;padding:18px;width:350px;max-width:92vw;max-height:86vh}
+dialog::backdrop{background:#17201d99}
+.paper{border:1px solid var(--line);padding:16px 12px;margin:12px 0;font:12px/1.5 ui-monospace,Consolas,monospace;background:#fbfaf6;transform:rotate(-.6deg)}
+.paper table{width:100%;margin:10px 0}.paper td{padding:2px 4px}
+
+/* prototype bar, not part of the design */
+#bar{position:fixed;z-index:50;bottom:10px;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:99px;padding:5px 10px;display:flex;gap:6px;align-items:center;box-shadow:0 4px 18px #0006;font-size:13px;white-space:nowrap;max-width:calc(100vw - 16px);overflow-x:auto}
+#bar button{padding:6px 10px}#bar button:hover{background:#333}#bar button[aria-pressed=true]{background:#fff;color:#111}
+#bar select{background:#333;border:0;border-radius:6px;padding:5px}
+#bar b{min-width:190px;text-align:center}#bar hr{width:1px;height:20px;border:0;background:#555;margin:0 4px}
+</style>
+</head>
+<body>
+<div id="stage"><div id="app"></div></div>
+<dialog id="dlg"></dialog>
+<div id="bar" role="toolbar" aria-label="Prototype controls">
+  <button data-act="prev" aria-label="Previous analytics design">&#8592;</button><b id="vname"></b><button data-act="next" aria-label="Next analytics design">&#8594;</button>
+  <hr><button data-act="size" data-v="phone">Phone</button><button data-act="size" data-v="laptop">Laptop</button>
+  <hr><label>New invoice gives <select id="kind"><option value="ok">a good one</option><option value="dup">a duplicate</option><option value="bad">a misread total</option></select></label>
+</div>
+<script>
+'use strict';
+// ---------- made-up data ----------
+const SUP = ['Northside Dairy','Riverbend Coffee','Harvest Lane Produce','Corner Packaging'];
+// [description, base quantity, step, price, later price, invoice index when it rises, GST applies]
+const PLAN = [
+  {pre:'ND',n:4410,start:'2026-10-02',every:7,count:12,items:[['Full cream milk 2L',40,2,310,355,7,0],['Oat milk 1L',24,2,340,340,0,0],['Butter 500g',8,1,690,725,5,0]]},
+  {pre:'RC',n:871,start:'2026-10-07',every:14,count:6,items:[['House blend beans 1kg',14,1,2700,2950,3,0],['Decaf beans 1kg',3,1,3100,3100,0,0]]},
+  {pre:'HL',n:20518,start:'2026-10-05',every:7,count:11,items:[['Avocados tray',3,1,3200,3200,0,0],['Tomatoes 5kg',4,1,1850,1790,6,0],['Free range eggs 15 dozen',2,1,7200,7650,8,0],['Baby spinach 1kg',5,1,1100,1100,0,0]]},
+  {pre:'CP',n:336,start:'2026-10-12',every:28,count:3,items:[['Takeaway cups 8oz, box 1000',2,0,9800,9800,0,1],['Napkins, carton',1,0,4250,4250,0,1],['Lids, box 1000',2,0,5400,5400,0,1]]},
+];
+const NOW='2026-12', BEFORE='2026-11', DAY='19';
+let id = 0;
+const sum = (a,f) => a.reduce((t,x)=>t+f(x),0);
+const item = (desc,qty,price,amount=qty*price) => ({id:++id,desc,qty,price,amount});
+const mkInv = (s,no,date,items,gst=0,total) => ({id:++id,s:SUP[s],no,date,items,gst,total:total ?? sum(items,x=>x.amount)+gst});
+const addDays = (d,n) => new Date(Date.parse(d)+n*864e5).toISOString().slice(0,10);
+let invoices = PLAN.flatMap((p,s)=>Array.from({length:p.count},(_,i)=>{
+  const items = p.items.map(([d,q,st,a,b,when],j)=>item(d,q+((i*7+j*3)%5-2)*st,when&&i>=when?b:a));
+  return mkInv(s,p.pre+'-'+(p.n+i),addDays(p.start,i*p.every),items,p.items[0][6]?Math.round(sum(items,x=>x.amount)/10):0);
+})).sort((a,b)=>b.date.localeCompare(a.date));
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const two = c => (c/100).toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});
+const $$ = c => (c<0?'-$':'$')+two(Math.abs(c));
+const whole = c => Math.round(c/100)*100; // round before adding up, so the dollars on screen agree
+const $0 = c => '$'+(whole(c)/100).toLocaleString('en-AU');
+const day = d => new Date(d).toLocaleDateString('en-AU',{day:'numeric',month:'short',timeZone:'UTC'});
+const month = m => new Date(m+'-01').toLocaleDateString('en-AU',{month:'long',timeZone:'UTC'});
+const dmy = d => d.split('-').reverse().join('/');
+const plural = (n,w) => n+' '+w+(n===1?'':'s');
+const norm = s => s.trim().toLowerCase().replace(/\s+/g,' ');
+const byDate = () => [...invoices].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+const off = v => { const t=sum(v.items,x=>x.amount); return Math.min(Math.abs(t-v.total),Math.abs(t-(v.total-v.gst)))>5; };
+const dupOf = v => invoices.find(x=>norm(x.s)===norm(v.s)&&(v.no?norm(x.no)===norm(v.no):x.date===v.date&&x.total===v.total));
+const spend = f => sum(invoices.filter(f),v=>v.total);
+const rowsOf = f => byDate().flatMap(v=>v.items.filter(i=>f(v,i)).map(i=>({v,i})));
+const suppliers = (f=()=>true) => [...new Set(invoices.filter(f).map(v=>v.s))].map(s=>({name:s,c:spend(v=>f(v)&&v.s===s)})).sort((a,b)=>b.c-a.c);
+function topItems(f=()=>true){
+  const m={}; invoices.filter(f).forEach(v=>v.items.forEach(i=>{const k=norm(i.desc);if(k)(m[k]??={name:i.desc,c:0}).c+=i.amount}));
+  return Object.values(m).sort((a,b)=>b.c-a.c).slice(0,10);
+}
+// extra = what the rise has really cost so far: (price now paid - first price) x quantity, added up
+function rises(){
+  const m={}; byDate().reverse().forEach(v=>v.items.forEach(i=>{if(!i.price||!i.desc)return;const k=norm(v.s)+'|'+norm(i.desc),r=m[k]??={desc:i.desc,s:v.s,from:i.price,last:i.price,extra:0};
+    if(r.last!==i.price)r.when=v.date; r.last=i.price; r.extra+=(i.price-r.from)*i.qty}));
+  return Object.values(m).filter(r=>r.last>r.from).sort((a,b)=>b.extra-a.extra);
+}
+
+// ---------- state ----------
+const P = new URLSearchParams(location.search);
+const NAMES = {1:'In plain words',2:'Pick a month',3:'Questions'};
+let look = NAMES[P.get('analytics')]?+P.get('analytics'):1, size = P.get('size')==='phone'?'phone':'laptop';
+let tab = P.has('analytics')?'analytics':'sheet', reading=false, note='', dup=null, fresh=null, pick=NOW, thread=[], thinking=false;
+
+// ---------- the sheet ----------
+// M is the grid: rows of cells {o: record, f: field, k: key} or null. R says which invoice and item a row belongs to.
+let M=[], R=[], sel=null, editing=null, past=[], future=[];
+const MONEY=['price','amount','gst','total'], isNum=f=>f==='qty'||MONEY.includes(f);
+const LABEL={date:'Date',s:'Supplier',no:'Invoice',desc:'Item',qty:'Qty',price:'Price',amount:'Amount',gst:'GST',total:'Invoice total'};
+const compact = () => $('#app').clientWidth<800;
+const raw = c => c.o[c.f]==null?'':c.f==='date'?dmy(c.o.date):MONEY.includes(c.f)?(c.o[c.f]/100).toFixed(2):String(c.o[c.f]);
+const shown = c => MONEY.includes(c.f)&&c.o[c.f]!=null?two(c.o[c.f]):raw(c);
+function build(){
+  M=[];R=[]; const small=compact(), put=(v,i,cells)=>{M.push(cells);R.push({v,i})}, c=(o,f,row)=>({o,f,k:row.id+f});
+  for(const v of invoices){
+    if(small){ put(v,null,[c(v,'s',v),c(v,'date',v),null,c(v,'total',v)]); put(v,null,[c(v,'no',v),null,null,c(v,'gst',v)]); }
+    v.items.forEach((i,n)=>put(v,i,small?['desc','qty','price','amount'].map(f=>c(i,f,i))
+      :[...['date','s','no'].map(f=>c(v,f,i)),...['desc','qty','price','amount'].map(f=>c(i,f,i)),...['gst','total'].map(f=>n?null:c(v,f,i))]));
+  }
+}
+const pos = k => { for(let r=0;r<M.length;r++){const c=M[r].findIndex(x=>x?.k===k);if(c>=0)return{r,c}} return null; };
+const cellOf = k => { const p=pos(k); return p&&M[p.r][p.c]; };
+function gridHtml(){
+  const small=compact(), cols=small?['desc','qty','price','amount']:['date','s','no','desc','qty','price','amount','gst','total'];
+  const w=small?[0,46,66,80]:[104,178,96,0,58,84,94,82,108];
+  let prev;
+  return `<colgroup><col style="width:${small?30:40}px">${w.map(x=>`<col${x?` style="width:${x}px"`:''}>`).join('')}</colgroup>
+  <thead><tr><th></th>${cols.map((_,i)=>`<th data-col="${i}">${'ABCDEFGHI'[i]}</th>`).join('')}</tr><tr class="names"><th></th>${cols.map(f=>`<th class="${isNum(f)?'num':''}">${LABEL[f]}</th>`).join('')}</tr></thead><tbody>`+
+  M.map((row,r)=>{ const {v,i}=R[r], bad=off(v), band=!i, gstRow=band&&row[0].f==='no', first=prev!==v; prev=v;
+    const tds=row.map((c,n)=>{
+      if(!c)return gstRow&&n===1?'<td class="void num soft" colspan="2">GST</td>':band?'':'<td class="void"></td>';
+      return `<td id="c${c.k}" data-k="${c.k}" ${band&&c.f==='date'?'colspan="2"':''} class="${isNum(c.f)||band&&c.f==='date'?'num':''} ${band&&!gstRow&&c.f!=='date'?'strong':''} ${bad&&(c.f==='amount'||c.f==='total')?'bad':''}">${esc(shown(c))}</td>`}).join('');
+    return `<tr class="${band?'band':''} ${first?'first':''} ${fresh===v.id?'fresh':''}"><th data-row="${r}">${r+1}</th>${tds}</tr>`}).join('')+'</tbody>';
+}
+function refresh(){ // redraws the cells only, so a click that ends an edit still reaches the button it was aimed at
+  if(!$('#grid'))return;
+  build(); $('#grid').className=compact()?'':'full'; $('#grid').innerHTML=gridHtml();
+  const bad=invoices.filter(off), v=bad[0];
+  $('#strip').innerHTML=v?`<span><b>${esc(v.s)}, ${day(v.date)}.</b> The items come to ${$$(sum(v.items,x=>x.amount)+v.gst)} but the invoice says ${$$(v.total)}.${bad.length>1?` ${plural(bad.length-1,'more invoice')} to check.`:''}</span><button class="link" data-act="showbad" data-id="${v.id}">Show me</button>`:'';
+  if(!sel||!pos(sel.a)||!pos(sel.b)){const k=M.length?M[0].find(Boolean).k:null;sel=k&&{a:k,b:k}}
+  paintSel(false);
+}
+const box = () => { if(!sel)return null; const a=pos(sel.a),b=pos(sel.b); return{r1:Math.min(a.r,b.r),r2:Math.max(a.r,b.r),c1:Math.min(a.c,b.c),c2:Math.max(a.c,b.c),a}; };
+const picked = () => { const b=box(); return b?M.slice(b.r1,b.r2+1).map(r=>r.slice(b.c1,b.c2+1)):[]; };
+function paintSel(scroll=true){
+  document.querySelectorAll('#grid .sel,#grid .act,#grid .on').forEach(e=>e.classList.remove('sel','act','on'));
+  const b=box(), entry=$('#entry'); if(!b){entry.value='';$('#status').textContent='';return}
+  const cells=picked().flat().filter(Boolean), one=cells.length===1;
+  if(!one)cells.forEach(c=>document.getElementById('c'+c.k).classList.add('sel'));
+  document.getElementById('c'+sel.a).classList.add('act');
+  for(let c=b.c1;c<=b.c2;c++)$(`#grid [data-col="${c}"]`).classList.add('on');
+  for(let r=b.r1;r<=b.r2;r++)$(`#grid [data-row="${r}"]`).classList.add('on');
+  if(editing?.input!==entry)entry.value=raw(cellOf(sel.a));
+  $('#where').textContent='ABCDEFGHI'[b.a.c]+(b.a.r+1);
+  $('#grid').setAttribute('aria-activedescendant','c'+sel.a);
+  const nums=cells.filter(c=>isNum(c.f)&&c.o[c.f]!=null), money=nums.every(c=>c.f!=='qty'), total=sum(nums,c=>c.o[c.f]);
+  $('#status').innerHTML=one?`<span>${compact()?'Double-click a cell to edit it':'Type to replace, double-click or F2 to edit, Ctrl+Z to undo'}</span>`
+    :nums.length===cells.length&&(money||nums.every(c=>c.f==='qty'))?`<span>Count <b>${nums.length}</b></span><span>Average <b>${money?$$(total/nums.length):+(total/nums.length).toFixed(2)}</b></span><span>Sum <b>${money?$$(total):total}</b></span>`:`<span>${cells.length} cells</span>`;
+  if(scroll)document.getElementById('c'+(sel.b)).scrollIntoView({block:'nearest',inline:'nearest'});
+}
+function select(k,extend){ sel=extend&&sel?{a:sel.a,b:k}:{a:k,b:k}; paintSel(); }
+function step(dr,dc,extend){
+  let {r,c}=pos(extend?sel.b:sel.a);
+  do{r+=dr;c+=dc}while(M[r]&&c>=0&&c<M[r].length&&!M[r][c]);
+  if(!M[r]?.[c])return false;
+  select(M[r][c].k,extend); return true;
+}
+const toDate = t => { let m=t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/), s=m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:t; const d=new Date(s+'T00:00Z'); return /^\d{4}-\d\d-\d\d$/.test(s)&&!isNaN(d)&&d.toISOString().startsWith(s)?s:null; };
+const calc = i => i.qty==null||i.price==null?null:Math.round(i.qty*i.price);
+function set({o,f},text){ // false when the value isn't valid, and the old one stays
+  text=text.trim(); let val=text;
+  if(isNum(f)){
+    if(text==='')val=f==='gst'?0:null;
+    else{const n=Number(text.replace(/[$,\s]/g,''));if(!Number.isFinite(n)||n<0)return false;val=f==='qty'?n:Math.round(n*100)}
+    if(val===null&&f==='total')return false;
+  } else if(f==='date'){val=toDate(text);if(!val)return false}
+  else if(f==='s'&&!text)return false;
+  const linked=(f==='qty'||f==='price')&&calc(o)===o.amount; // keep the paper's own amount if it never matched
+  o[f]=val; if(linked)o.amount=calc(o);
+  return true;
+}
+function change(fn){ const was=JSON.stringify(invoices); fn(); if(JSON.stringify(invoices)!==was){past.push(was);if(past.length>50)past.shift();future=[]} refresh(); }
+function travel(from,to,word){ if(!from.length)return say('Nothing to '+word+'.'); to.push(JSON.stringify(invoices)); invoices=JSON.parse(from.pop()); refresh(); focusGrid(); }
+const focusGrid = () => $('#grid')?.focus({preventScroll:true});
+const WHY={date:'Dates look like 19/12/2026.',s:'The supplier can\'t be blank.'};
+const refuse = c => say((WHY[c.f]||'That needs to be a number, 0 or more.')+' The old value is back.');
+function edit(text){
+  if(!sel)return; const c=cellOf(sel.a), td=document.getElementById('c'+c.k), input=document.createElement('input');
+  sel={a:c.k,b:c.k}; paintSel(); input.value=text??raw(c); input.setAttribute('aria-label',LABEL[c.f]); if(isNum(c.f)){input.inputMode='decimal';input.className='num'}
+  td.append(input); editing={input,k:c.k,was:raw(c)}; input.focus(); if(text==null)input.select();
+}
+function commit(){ const e=editing; if(!e)return; editing=null; const c=cellOf(e.k); if(!c)return; if(e.input.value===e.was)return refresh(); change(()=>{if(!set(c,e.input.value))refuse(c)}); }
+function clearCells(){ let no; change(()=>picked().flat().filter(Boolean).forEach(c=>{if(!['date','s','total'].includes(c.f))set(c,'');else no=1})); if(no)say('Dates, suppliers and invoice totals can\'t be blank, so those were kept.'); }
+const sheet = () => `<div class="sheet"><div class="tools"><button data-act="undo">Undo</button><button data-act="addrow">Add row</button><button data-act="delrow">Delete row</button><button data-act="photos">Photo</button><button class="danger" data-act="del">Delete invoice</button></div>
+  <div class="entry"><b id="where"></b><input id="entry" aria-label="Value of the selected cell"></div><div id="strip" role="status"></div>
+  <div id="wrap" class="scroll" data-scroll="sheet"><table id="grid" role="grid" tabindex="0" aria-label="Invoice sheet"></table></div><div id="status"></div></div>`;
+
+// ---------- analytics: three ways to say the same things ----------
+const bars = (list,max=Math.max(...list.map(x=>x.c),1)) => list.map(x=>`<div class="line"><div class="row between"><span>${esc(x.name)}</span><b>${$0(x.c)}</b></div><div class="b ${x.old?'old':''}" style="width:${x.c/max*100}%"></div></div>`).join('');
+const upList = l => l.map(r=>`<div class="up"><div>${esc(r.desc)}<div class="soft small">Was ${$$(r.from)}, now ${$$(r.last)}</div></div><b>${$0(r.extra)} extra</b></div>`).join('');
+function facts(){
+  const sofar=whole(spend(v=>v.date.startsWith(NOW))), last=whole(spend(v=>v.date.startsWith(BEFORE)&&v.date.slice(8)<=DAY)), d=sofar-last, r=rises(), s=suppliers(), all=sum(s,x=>x.c)||1;
+  return {sofar,last,r,s,
+    compare:Math.abs(d)<100?`About the same as this time in ${month(BEFORE)}.`:`That's ${$0(Math.abs(d))} ${d>0?'more':'less'} than this time in ${month(BEFORE)}.`,
+    extra:sum(r,x=>whole(x.extra)), share:s[0]?Math.round(s[0].c/all*100):0,
+    pair:[{name:`${month(NOW)}, up to the ${DAY}th`,c:sofar},{name:`${month(BEFORE)}, up to the ${DAY}th`,c:last,old:1}]};
+}
+const more = (label,html) => `<details><summary>${label}</summary>${html}</details>`;
+const LOOKS = {
+  1:()=>{const f=facts(),t=topItems();return `<div class="page two"><div>
+    <section class="card"><p class="say">You've spent ${$0(f.sofar)} so far in ${month(NOW)}.</p><p class="soft">${f.compare}</p>${bars(f.pair)}</section>
+    <section class="card"><p class="say">${f.r.length?`${plural(f.r.length,'thing')} got dearer. That has cost you ${$0(f.extra)} extra since October.`:'Nothing got dearer since October.'}</p>${upList(f.r)}</section></div><div>
+    ${f.s[0]?`<section class="card"><p class="say">$${f.share} of every $100 goes to ${esc(f.s[0].name)}.</p><p class="soft">All suppliers since October</p>${bars(f.s)}</section>
+    <section class="card"><p class="say">Your biggest buy is ${esc(t[0]?.name||'')}.</p><p class="soft">Spent since October</p>${bars(t.slice(0,3))}${more('Show the top 10',bars(t.slice(3),t[0]?.c))}</section>`:''}</div></div>`},
+  2:()=>{const ms=[...new Set(invoices.map(v=>v.date.slice(0,7)))].sort().slice(-4); if(!ms.includes(pick))pick=ms.at(-1);
+    const tot=m=>spend(v=>v.date.startsWith(m)), max=Math.max(...ms.map(tot),1), f=v=>v.date.startsWith(pick), r=rises().filter(x=>x.when?.startsWith(pick));
+    if(!pick)return '<div class="page soft">Add an invoice to see your spending.</div>';
+    return `<div class="page two"><div><p class="say">Tap a month to see where the money went.</p><div class="months">${ms.map(m=>`<button data-act="pick" data-v="${m}" aria-pressed="${m===pick}"><b>${$0(tot(m))}</b><i style="height:${tot(m)/max*56}%"></i><span>${month(m)}</span><span class="soft small">${m===NOW?'so far':'&nbsp;'}</span></button>`).join('')}</div></div>
+    <div aria-live="polite"><section class="card"><h2>Who you paid in ${month(pick)}</h2>${bars(suppliers(f))}</section><section class="card"><h2>What you spent most on</h2>${bars(topItems(f).slice(0,5))}${more('Show the top 10',bars(topItems(f).slice(5),topItems(f)[0]?.c))}</section><section class="card"><h2>What got dearer in ${month(pick)}</h2>${r.map(x=>`<div class="up"><span>${esc(x.desc)}</span><b>${$$(x.from)} to ${$$(x.last)}</b></div>`).join('')||'<p class="soft">Nothing.</p>'}</section></div></div>`},
+  3:()=>{const f=facts(),t=topItems(), qa=(q,a,h)=>`<details class="qa" name="qa"><summary><span class="soft">${q}</span><b>${a}</b></summary><div>${h}</div></details>`;
+    if(!f.s[0])return '<div class="page soft">Add an invoice to see your spending.</div>';
+    return `<div class="page narrow">
+    ${qa('Am I spending more than last month?',f.sofar-f.last>=100?`Yes, ${$0(f.sofar-f.last)} more at this point`:f.last-f.sofar>=100?`No, ${$0(f.last-f.sofar)} less at this point`:'About the same',bars(f.pair))}
+    ${qa('What got dearer?',f.r.length?`${plural(f.r.length,'thing')}, costing you ${$0(f.extra)} extra so far`:'Nothing since October',upList(f.r))}
+    ${qa('Who gets most of my money?',`${esc(f.s[0].name)}, ${$0(f.s[0].c)} since October`,bars(f.s))}
+    ${qa('What do I spend the most on?',`${esc(t[0]?.name||'')}, ${$0(t[0]?.c||0)} since October`,bars(t))}
+    ${qa('How much did I spend each month?',`${$0(f.sofar)} so far in ${month(NOW)}`,bars([...new Set(invoices.map(v=>v.date.slice(0,7)))].sort().reverse().map(m=>({name:month(m),c:spend(v=>v.date.startsWith(m))}))))}</div>`}
+};
+
+// ---------- ask (canned answers, the real app uses an AI model) ----------
+const QS = ['How much did I spend on milk last month?','Which prices went up?','Who do I spend the most with?','How much was my rent?'];
+function answer(q){
+  const t=norm(q);
+  if(/milk/.test(t)){const r=rowsOf((v,i)=>/milk/i.test(i.desc)&&v.date.startsWith(BEFORE));return{text:`You spent ${$$(sum(r,x=>x.i.amount))} on milk in November.`,rows:r}}
+  if(/price|went up|dearer|increase/.test(t)){const r=rises();return{text:r.length?`${plural(r.length,'item')} went up. ${r[0].desc} is costing you the most, ${$0(r[0].extra)} extra so far.`:'No prices went up.',html:upList(r)}}
+  if(/who|most with|supplier/.test(t)){const l=suppliers();if(l[0])return{text:`${l[0].name}. You've spent ${$$(l[0].c)} with them since October.`,rows:rowsOf(v=>v.s===l[0].name)}}
+  if(/rent/.test(t))return{text:"I can't tell from your sheet. It only holds supplier invoices, and none of them mention rent."};
+  return{text:'This prototype only answers the suggested questions. The real app will take any question about the sheet.'};
+}
+const answerHtml = a => `<p>${esc(a.text)}</p>${a.html||''}${a.rows?more(`Show the ${plural(a.rows.length,'row')} behind this`,`<div class="scroll" style="max-height:220px"><table class="plain">${a.rows.map(({v,i})=>`<tr><td>${day(v.date)}</td><td>${esc(i.desc)}</td><td class="num">${i.qty??''}</td><td class="num">${$$(i.amount)}</td></tr>`).join('')}</table></div>`):''}`;
+function ask(q){
+  if(thinking)return;
+  thread.push({me:1,t:q}); thinking=true; $('#q').value=''; render(true); $('#q')?.focus();
+  const a=answer(q); // the real wait will come from the AI model itself
+  setTimeout(()=>{thinking=false;thread.push({a,fresh:1});render(true);delete thread.at(-1).fresh},Math.min(2600,1100+a.text.length*12));
+}
+const chat = () => `<div class="ask"><div class="thread scroll" data-scroll="thread" aria-live="polite"><div class="msg">Hi, ask me anything about your invoices.</div>${thread.map(m=>m.me?`<div class="msg me">${esc(m.t)}</div>`:`<div class="msg ${m.fresh?'in':''}">${answerHtml(m.a)}</div>`).join('')}${thinking?'<div class="msg dots" role="img" aria-label="Docket is working it out"><i></i><i></i><i></i></div>':''}</div>
+  <div class="composer"><div class="chips">${QS.map(q=>`<button data-act="q" data-q="${q}">${q}</button>`).join('')}</div><form data-ask><input class="q" id="q" aria-label="Your question" placeholder="Type a question" autocomplete="off"><button class="pri" ${thinking?'disabled':''}>Ask</button></form></div></div>`;
+
+// ---------- render and actions ----------
+function render(bottom){
+  commit();
+  const at={}; document.querySelectorAll('[data-scroll]').forEach(e=>at[e.dataset.scroll]=[e.scrollTop,e.scrollLeft]);
+  const f=document.activeElement?.id, typed=$('#q')?.value;
+  $('#stage').className=size;
+  $('#app').innerHTML=`<div class="A"><header><h1>Docket</h1><div class="row">${tab==='sheet'?'<button class="link" data-act="csv">Download</button>':''}<button class="pri" data-act="new" ${reading?'disabled':''}>New invoice</button></div></header>
+  <main class="${tab==='analytics'?'scroll':''}" ${tab==='analytics'?`data-scroll="look${look}"`:''}>${tab==='sheet'?sheet():tab==='ask'?chat():LOOKS[look]()}</main>
+  <nav>${[['sheet','Sheet'],['analytics','Analytics'],['ask','Ask']].map(([k,l])=>`<button id="tab${k}" data-act="tab" data-v="${k}" ${tab===k?'aria-current="page"':''}>${l}</button>`).join('')}</nav><div id="note" role="status"></div></div>`;
+  refresh(); paintNote();
+  document.querySelectorAll('[data-scroll]').forEach(e=>{[e.scrollTop,e.scrollLeft]=at[e.dataset.scroll]||[0,0]});
+  if(bottom){const t=$('.thread');if(t)t.scrollTop=t.scrollHeight}
+  if(typed&&$('#q'))$('#q').value=typed;
+  if(f&&f!==document.activeElement?.id)document.getElementById(f)?.focus({preventScroll:true});
+  $('#vname').textContent=`Analytics ${look}: ${NAMES[look]}`;
+  document.querySelectorAll('#bar [data-act=size]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===size));
+}
+const paintNote = () => { $('#note').innerHTML=reading?'<span class="spin"></span>Reading the invoice':esc(note); };
+let timer;
+function say(t){ note=t; paintNote(); clearTimeout(timer); timer=setTimeout(()=>{note='';paintNote()},5000); }
+function go(l,s){
+  look=l; size=s; const u='?'+(tab==='analytics'?'analytics='+look+'&':'')+'size='+size;
+  try{history.replaceState(null,'',u)}catch{} // some browsers refuse this for a local file
+  render();
+}
+const cycle = d => { tab='analytics'; go((look-1+d+3)%3+1,size); };
+function add(v){
+  commit(); tab='sheet'; render(); change(()=>{invoices.unshift(v);fresh=v.id});
+  $('#wrap').scrollTop=0; select(M[0].find(Boolean).k); focusGrid();
+  say(off(v)?`Added ${v.s}, but the numbers don't add up.`:`Added ${plural(v.items.length,'row')} from ${v.s}, ${$$(v.total)}.`);
+}
+let nextNo=4422;
+function newInvoice(){
+  const kind=$('#kind').value; reading=true; render();
+  setTimeout(()=>{
+    reading=false;
+    const last=byDate().find(v=>v.s===SUP[1]);
+    const v = kind==='dup'&&last ? {...last,id:++id,items:last.items.map(i=>({...i,id:++id}))}
+      : kind==='bad' ? mkInv(2,'HL-'+(20529+nextNo++-4422),'2026-12-19',[item('Avocados tray',3,3200),item('Tomatoes 5kg',4,1790,1760),item('Baby spinach 1kg',5,1100)],0,22260)
+      : mkInv(0,'ND-'+nextNo++,'2026-12-19',[item('Full cream milk 2L',42,355),item('Oat milk 1L',26,340),item('Butter 500g',9,725)]);
+    if(!dupOf(v))return add(v);
+    render(); dup=v;
+    dialog(`<h2>You already have this one</h2><p style="margin:8px 0 16px">${esc(v.s)}, ${esc(v.no)}, ${$$(v.total)}. It hasn't been added.</p><div class="row"><button class="pri" data-act="close">Leave it out</button><button class="sec" data-act="anyway">Add anyway</button></div>`);
+  },1400);
+}
+function dialog(h){ $('#dlg').innerHTML=h; if(!$('#dlg').open)$('#dlg').showModal(); }
+$('#dlg').addEventListener('close',()=>{dup=null});
+function csv(){
+  const safe=s=>'"'+String(s??'').replace(/^([=+\-@\t\r])/,"'$1").replace(/"/g,'""')+'"', m=c=>c==null?'':(c/100).toFixed(2);
+  const out=[['Date','Supplier','Invoice','Item','Qty','Unit price','Amount','GST','Invoice total'],...invoices.flatMap(v=>v.items.map((i,n)=>[v.date,v.s,v.no,i.desc,i.qty,m(i.price),m(i.amount),n?'':m(v.gst),n?'':m(v.total)]))];
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([out.map(r=>r.map(safe).join(',')).join('\n')],{type:'text/csv'})); a.download='docket-prototype.csv'; a.click();
+}
+const here = () => sel&&R[pos(sel.a).r]; // the invoice and item the selected cell belongs to
+const ACT={
+  prev:()=>cycle(-1), next:()=>cycle(1), size:d=>go(look,d.v), tab:d=>{tab=d.v;go(look,size)}, pick:d=>{pick=d.v;render();$(`.months [data-v="${d.v}"]`).focus()},
+  new:newInvoice, q:d=>ask(d.q), csv, close:()=>$('#dlg').close(),
+  anyway:()=>{const v=dup;$('#dlg').close();add(v)},
+  undo:()=>travel(past,future,'undo'),
+  addrow:()=>{const h=here();if(!h)return;const i={id:++id,desc:'',qty:null,price:null,amount:null};change(()=>h.v.items.splice(h.i?h.v.items.indexOf(h.i)+1:0,0,i));select(i.id+'desc');focusGrid()},
+  delrow:()=>{const b=box();if(!b)return;const rows=R.slice(b.r1,b.r2+1).filter(x=>x.i);
+    if(!rows.length)return say('Pick an item row first.');
+    if(rows.some(x=>x.v.items.every(i=>rows.some(y=>y.i===i))))return say('An invoice needs at least one row. Use Delete invoice to remove all of it.');
+    change(()=>rows.forEach(x=>x.v.items.splice(x.v.items.indexOf(x.i),1)));focusGrid();say(`${plural(rows.length,'row')} deleted.`)},
+  showbad:d=>{const v=invoices.find(x=>x.id===+d.id),i=v.items.find(i=>i.amount!==calc(i))||v.items[0];select(i.id+'amount');focusGrid()},
+  del:()=>{const v=here()?.v;if(v)dialog(`<h2>Delete this invoice?</h2><p style="margin:8px 0 16px">${esc(v.s)}, ${day(v.date)}, ${$$(v.total)}. This removes its ${plural(v.items.length,'row')} and photo. You can bring it back with Undo.</p><div class="row"><button class="pri" style="background:#a92626" data-act="delyes" data-id="${v.id}">Delete invoice</button><button class="sec" data-act="close">Keep it</button></div>`)},
+  delyes:d=>{$('#dlg').close();change(()=>{invoices=invoices.filter(v=>v.id!==+d.id)});focusGrid();say('Invoice deleted.')},
+  photos:()=>{const v=here()?.v;if(v)dialog(`<div class="row between"><h2>Page 1 of 1</h2><button class="link" data-act="close">Close</button></div><div class="paper"><b>${esc(v.s)}</b><br>TAX INVOICE ${esc(v.no)}<br>${dmy(v.date)}<table>${v.items.map(i=>`<tr><td>${i.qty??''} x ${esc(i.desc)}</td><td class="num">${two(calc(i)??0)}</td></tr>`).join('')}</table>GST ${$$(v.gst)}<br><b>TOTAL ${$$(v.total)}</b></div><p class="soft small">Drawn for the prototype. The real app shows your photo here.</p>`)},
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)ACT[b.dataset.act](b.dataset)});
+document.addEventListener('submit',e=>{e.preventDefault();const q=$('#q')?.value.trim();if(q)ask(q)});
+
+// mouse and touch in the grid
+const keyAt = e => e.target.closest?.('#grid td[data-k]')?.dataset.k;
+document.addEventListener('pointerdown',e=>{ if(e.target.tagName==='INPUT'||e.pointerType==='touch'||e.button)return; const k=keyAt(e); if(k){commit();select(k,e.shiftKey);focusGrid();e.preventDefault()} });
+document.addEventListener('mousedown',e=>{ if(e.target.tagName!=='INPUT'&&keyAt(e))e.preventDefault() }); // keep focus on the grid
+document.addEventListener('pointerover',e=>{ if(e.buttons===1&&e.pointerType==='mouse'&&!editing&&document.activeElement===$('#grid')){const k=keyAt(e);if(k&&k!==sel.b)select(k,true)} });
+document.addEventListener('dblclick',e=>{ if(e.target.tagName!=='INPUT'&&keyAt(e))edit() });
+document.addEventListener('click',e=>{ if(e.pointerType!=='touch'||e.target.tagName==='INPUT')return; const k=keyAt(e); if(k){commit();if(sel.a===k&&sel.b===k)edit();else select(k)} }); // second tap edits
+document.addEventListener('focusin',e=>{ if(e.target.id==='entry'&&sel)editing={input:e.target,k:sel.a,was:e.target.value} });
+document.addEventListener('focusout',e=>{ if(editing?.input===e.target)commit() });
+document.addEventListener('input',e=>{ if(editing&&e.target===editing.input&&e.target.id!=='entry')$('#entry').value=e.target.value });
+
+const MOVE={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
+document.addEventListener('keydown',e=>{
+  if($('#dlg').open)return;
+  const back=e.shiftKey?-1:1;
+  if(editing&&e.target===editing.input){
+    if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();commit();focusGrid();e.key==='Enter'?step(back,0):step(0,back)}
+    if(e.key==='Escape'){editing=null;refresh();focusGrid()}
+    return;
+  }
+  if(e.target.id==='grid'&&sel){
+    const mod=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
+    if(MOVE[e.key]){e.preventDefault();step(...MOVE[e.key],e.shiftKey)}
+    else if(e.key==='Enter'){e.preventDefault();step(back,0)}
+    else if(e.key==='Tab'){if(step(0,back))e.preventDefault()} // at the edge, Tab leaves the sheet
+    else if(e.key==='F2'){e.preventDefault();edit()}
+    else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();clearCells()}
+    else if(mod&&k==='z'){e.preventDefault();e.shiftKey?travel(future,past,'redo'):travel(past,future,'undo')}
+    else if(mod&&k==='y'){e.preventDefault();travel(future,past,'redo')}
+    else if(e.key.length===1&&!mod&&!e.altKey)edit('');
+    return;
+  }
+  if(tab==='analytics'&&!e.target.matches('input,select')){if(e.key==='ArrowLeft')cycle(-1);if(e.key==='ArrowRight')cycle(1)}
+});
+const inGrid = () => document.activeElement?.id==='grid'&&sel;
+document.addEventListener('copy',e=>{ if(!inGrid())return; e.preventDefault(); e.clipboardData.setData('text/plain',picked().map(r=>r.map(c=>c?raw(c):'').join('\t')).join('\n')) });
+document.addEventListener('paste',e=>{
+  if(!inGrid())return; e.preventDefault();
+  const rows=e.clipboardData.getData('text/plain').replace(/\r?\n$/,'').split(/\r?\n/).map(l=>l.split('\t')), b=box(); let no=0, cut=0;
+  const fill=rows.length===1&&rows[0].length===1; // one copied value fills the whole selection
+  change(()=>{ if(fill)picked().flat().filter(Boolean).forEach(c=>{if(!set(c,rows[0][0]))no++});
+    else rows.forEach((r,y)=>r.forEach((t,x)=>{const c=M[b.r1+y]?.[b.c1+x];if(c){if(!set(c,t))no++}else if(t)cut++})) });
+  if(no||cut)say([no&&`${plural(no,'value')} didn't fit the column and kept the old value.`,cut&&`${plural(cut,'value')} had no cell to go in.`].filter(Boolean).join(' '));
+});
+let narrow; addEventListener('resize',()=>{if(narrow!==compact()){narrow=compact();render()}});
+render(); narrow=compact();
+</script>
+</body>
+</html>
