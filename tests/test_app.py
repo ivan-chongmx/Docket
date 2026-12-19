@@ -161,6 +161,14 @@ def test_bad_uploads_are_rejected(web, model):
     assert model.asked == [] and sheet(web) == []
 
 
+def test_upload_limits_apply_before_the_form_is_parsed(web, model):
+    too_many = web.post("/api/invoices", files=[("other", ("p.jpg", JPEG, "image/jpeg"))] * 6)
+    assert too_many.status_code == 400 and "Too many files" in too_many.json()["detail"]
+    headers = {"Content-Type": "multipart/form-data; boundary=x", "Content-Length": str(app.MAX_UPLOAD_BYTES + 1)}
+    assert web.post("/api/invoices", content=b"", headers=headers).status_code == 413
+    assert model.asked == []
+
+
 def test_a_photo_that_cannot_be_stored_leaves_no_invoice(web, tmp_path):
     (tmp_path / "photos").write_text("a file is in the way")
     with pytest.raises(OSError):

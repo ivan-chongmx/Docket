@@ -14,6 +14,8 @@ from . import ai, analytics, db
 
 MAX_PAGES = 5
 MAX_PHOTO_MB = 15
+# One spare MB for the reading and the form itself.
+MAX_UPLOAD_BYTES = (MAX_PAGES * MAX_PHOTO_MB + 1) * 1024 * 1024
 
 app = FastAPI(title="Docket")
 
@@ -48,8 +50,6 @@ def image_type(content: bytes) -> str | None:
 
 
 def check_photos(files: list[UploadFile]) -> list[tuple[str, bytes]]:
-    if not 1 <= len(files) <= MAX_PAGES:
-        raise HTTPException(400, f"An invoice takes 1 to {MAX_PAGES} photos.")
     photos = []
     for f in files:
         content = f.file.read(MAX_PHOTO_MB * 1024 * 1024 + 1)
@@ -62,7 +62,8 @@ def check_photos(files: list[UploadFile]) -> list[tuple[str, bytes]]:
     return photos
 
 
-@app.post("/api/invoices")
+# These limits stop an upload while it arrives. check_photos only runs once it is all on disk.
+@app.post("/api/invoices", max_body_size=MAX_UPLOAD_BYTES, form_limits={"max_files": MAX_PAGES})
 def add(photos: Annotated[list[UploadFile], File()], reading: Annotated[str | None, Form()] = None):
     """Read the photos and save one invoice. A duplicate is returned and not saved.
     "Add anyway" sends that `reading` back with the photos, so they aren't read again."""
