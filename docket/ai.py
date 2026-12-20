@@ -94,9 +94,11 @@ def complete(messages: list[dict]) -> str:
         raise AIError("The AI service's limit is used up. Try again later.") from None
     except openai.APIConnectionError:
         raise AIError("Docket can't reach the AI service. Check the internet connection.") from None
-    except openai.AuthenticationError:
-        raise AIError("The AI service refused the key. Check DOCKET_AI_KEY.") from None
-    except (openai.OpenAIError, AttributeError, IndexError, TypeError):
+    except (openai.OpenAIError, AttributeError, IndexError, TypeError) as error:
+        # Gemini answers a wrong key with 400, not 401
+        wrong_key = isinstance(error, openai.BadRequestError) and "api key" in error.response.text.lower()
+        if wrong_key or isinstance(error, openai.AuthenticationError):
+            raise AIError("The AI service refused the key. Check DOCKET_AI_KEY.") from None
         raise AIError("The AI service had a problem. Try again.") from None
 
 

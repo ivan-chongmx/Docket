@@ -21,7 +21,8 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 
 ## Known problems
 
-- No real AI service has been connected yet (issue #11). The instructions in `ai.py` are untested on real photos.
+- Gemini's `gemini-helium` read 3 generated invoice images and answered the 4 example questions correctly. Real phone photos are untested (issue #11). Print `docs/printable-invoices.html` for that.
+- Gemini's free tier lets Google use and review what is sent. Use only made-up or redacted invoices with it.
 - Photos are sent to the AI at full size. Some services refuse large requests.
 - Every open page asks for the whole sheet every 3 seconds.
 - `prototype/` is throwaway.

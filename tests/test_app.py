@@ -185,6 +185,7 @@ def test_client_uses_the_settings_and_openai_format(web, monkeypatch):
             seen["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             status = seen.get("status", 200)
             reply = {"choices": [{"index": 0, "message": {"role": "assistant", "content": json.dumps(invoice())}}]}
+            reply = seen.get("reply", reply)
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -207,6 +208,16 @@ def test_client_uses_the_settings_and_openai_format(web, monkeypatch):
         seen["status"] = 429
         failed = send(web)
         assert failed.status_code == 502 and "limit is used up" in failed.json()["detail"]
+
+        # Gemini answers a wrong key with 400. Any other 400 isn't about the key.
+        for status, message, shown in [
+            (400, "Please pass a valid API key", "refused the key"),
+            (401, "Unauthorized", "refused the key"),
+            (400, "Image is too large", "had a problem"),
+        ]:
+            seen.update(status=status, reply=[{"error": {"code": status, "message": message}}])
+            failed = send(web)
+            assert failed.status_code == 502 and shown in failed.json()["detail"]
         assert len(sheet(web)) == 1
     finally:
         server.shutdown()
