@@ -42,7 +42,7 @@ td{border-bottom:1px solid var(--line);padding:0;vertical-align:top}
 td.wide{padding:8px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wide{display:none}
 col.q{width:56px} col.p{width:78px} col.a{width:90px} col.x{width:36px}
-#sheet .x button{width:100%;padding:7px 0;font-size:17px;line-height:1.35}
+#sheet .x button{outline-offset:-2px;width:100%;padding:7px 0;font-size:17px;line-height:1.35}
 .cell{display:block;width:100%;min-width:0;margin:0;border:0;background:none;padding:8px;border-radius:4px;text-overflow:ellipsis;resize:none;overflow:hidden;field-sizing:content;line-height:1.35}
 input.cell{field-sizing:fixed}
 .cell:hover{background:#0001} .cell:focus{background:#fff;outline-offset:-2px!important}
@@ -202,10 +202,16 @@ function warning(v) {
   const items = v.items.reduce((t, i) => t + (i.amount_cents || 0), 0);
   return `Numbers don't add up. Line items come to ${money(items)}${v.gst_cents ? `, or ${money(items + v.gst_cents)} with GST` : ''}. The invoice says ${money(v.total_cents)}.`;
 }
+let typed = null; // the box the owner has typed in and not left yet
+// A new value puts the cursor at its end, so typing would join it. Leave the box as Tab does: all of an input selected.
+function put(c, text) {
+  c.value = text;
+  if (c === document.activeElement) c.matches('textarea') ? c.setSelectionRange(0, 0) : c.select();
+}
 function fill(t, v) {
   [v, ...v.items].forEach((record, n) => t.rows[n].querySelectorAll('.cell').forEach(c => {
-    const text = shown(c.dataset.f, record[c.dataset.f]), typing = c === document.activeElement && c.value !== c.defaultValue;
-    if (!typing && c.value !== text) c.value = text;
+    const text = shown(c.dataset.f, record[c.dataset.f]);
+    if (c !== typed && c.value !== text) put(c, text);
     c.defaultValue = text;
   }));
   v.items.forEach((i, n) => t.rows[n + 1].querySelector('.x button').setAttribute('aria-label', `Delete line item ${i.description || 'with no name'}`));
@@ -268,24 +274,26 @@ async function poll() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load().catch(() => {}); });
 
 async function commit(c) {
+  if (c === typed) typed = null;
   const old = c.defaultValue, value = c.value;
   if (value === old && !c.validity.badInput) return;
-  if (c.validity.badInput) { c.value = old; return say("That isn't a valid date. The old value is back."); }
+  if (c.validity.badInput) { put(c, old); return say("That isn't a valid date. The old value is back."); }
   c.defaultValue = value; loads++; // a load already on its way would bring the old value back
   try {
     await api(`/api/${c.closest('tr').dataset.path}/${c.dataset.f}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({value})});
   } catch (e) {
-    if (c.value === value) c.value = old;
+    if (c !== typed && c.value === value) put(c, old);
     c.defaultValue = old;
     return say(e.message);
   }
   load(true).catch(e => say(e.message));
 }
+$('#sheet').addEventListener('input', e => { typed = e.target; });
 $('#sheet').addEventListener('focusout', e => { if (e.target.matches('.cell')) commit(e.target); });
 $('#sheet').addEventListener('keydown', e => {
   if (!e.target.matches('.cell')) return;
   if (e.key === 'Enter') { e.preventDefault(); commit(e.target); }
-  if (e.key === 'Escape') e.target.value = e.target.defaultValue;
+  if (e.key === 'Escape') { typed = null; put(e.target, e.target.defaultValue); }
 });
 
 // ---------- new invoice ----------
@@ -373,11 +381,20 @@ const ACT = {
       <div class="row"><button class="pri red" data-act="confirm" data-id="${v.id}">Delete invoice</button><button class="sec" data-act="close">Keep it</button></div>`);
   },
   confirm: async id => { const v = find(id); $('#dlg').close(); await api('/api/invoices/' + id, {method: 'DELETE'}); setUndo(v); await load(true); },
-  addItem: async id => { blank = (await api(`/api/invoices/${id}/line-items`, {method: 'POST'})).added; await load(true); },
+  addItem: async (id, b) => {
+    if (b.adding) return;
+    b.adding = true;
+    const pause = new Promise(done => setTimeout(done, 400)); // the second tap of a double tap can come after the reply
+    try { blank = (await api(`/api/invoices/${id}/line-items`, {method: 'POST'})).added; await load(true); }
+    finally { pause.then(() => { b.adding = false; }); }
+  },
   removeItem: (id, b) => {
     const typed = f => b.closest('tr').querySelector(`[data-f=${f}]`).value.trim(), amount = typed('amount_cents'); // the newest values, even if they are still being saved
     dialog(`<h2>Delete this line item?</h2><p>${esc(typed('description') || 'No name')}, ${amount ? `amount ${esc(amount)}` : 'no amount'}. You can't undo this.</p>
       <div class="row"><button class="pri red" data-act="confirmItem" data-id="${id}">Delete line item</button><button class="sec" data-act="close">Keep it</button></div>`);
+    // The dialog gives focus back to this button, unless the row went while it was open.
+    const add = b.closest('tbody').querySelector('[data-act=addItem]');
+    $('#dlg').addEventListener('close', () => { if (!b.isConnected) (add.isConnected ? add : $('#new')).focus({preventScroll: true}); }, {once: true});
   },
   confirmItem: async id => { $('#dlg').close(); await api('/api/line-items/' + id, {method: 'DELETE'}); await load(true); },
   restore: async id => { await api(`/api/invoices/${id}/restore`, {method: 'POST'}); setUndo(null); fresh = +id; await load(true); say('The invoice is back.'); },
