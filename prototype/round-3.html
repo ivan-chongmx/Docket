@@ -127,7 +127,9 @@ summary{cursor:pointer;font-size:13px;color:var(--soft);padding:8px 0;border-rad
 /* What floats. Only the messages need a z-index: main keeps its own layers inside, and dialogs open above everything. */
 #notes{position:fixed;z-index:1;left:12px;right:12px;bottom:72px;display:grid;gap:8px;pointer-events:none}
 #notes>div{pointer-events:auto;background:var(--ink);color:var(--raised);padding:12px 16px;border-radius:8px;box-shadow:var(--float);display:flex;gap:12px;align-items:center;justify-content:space-between;animation:rise 180ms ease-out}
-#undo span:last-child{white-space:nowrap}
+:is(#undo,#changed) span:last-child{white-space:nowrap} #changed span:first-child{min-width:0;overflow-wrap:anywhere}
+#new .spin{display:inline-block;vertical-align:-2px;margin-right:8px;border-color:var(--acc-press);border-top-color:var(--raised)}
+.hint{padding:12px 16px 0}
 #notes button{color:#bfe8d5;padding:4px 8px;font-weight:600} #notes button:focus-visible{outline-color:#bfe8d5}
 dialog{border:0;border-radius:12px;padding:24px;width:424px;max-width:94vw;max-height:90dvh;color:inherit;background:var(--raised);box-shadow:var(--float)}
 dialog[open]{animation:rise 180ms ease-out} dialog[open]::backdrop{animation:fade 180ms ease-out}
@@ -149,6 +151,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
   nav button[aria-current=page]{border-left-color:var(--acc);background:var(--tint)}
   #sheet table{width:calc(100% - 48px);max-width:960px;margin-left:24px}
   col.q{width:80px} col.p{width:104px} col.a{width:120px}
+  .hint{padding-left:32px}
   .page{padding:32px;max-width:1080px}
   .two{display:grid;grid-template-columns:1fr 1fr;gap:0 64px;align-items:start}
   .lead{position:sticky;top:32px}
@@ -168,6 +171,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 <div id="demo" hidden>Demo mode. Photos aren't read yet, so each one adds the same made-up invoice.</div>
 <main>
   <section id="sheet" aria-label="Sheet">
+    <p class="hint soft small" hidden>Tap any value to correct it.</p>
     <table hidden><colgroup><col><col class="q"><col class="p"><col class="a"><col class="x"></colgroup>
       <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th aria-label="Delete"></th></tr></thead></table>
     <p class="empty">Loading your sheet.</p>
@@ -180,7 +184,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
   </section>
 </main>
 <nav aria-label="Pages"><button data-tab="sheet" aria-current="page">Sheet</button><button data-tab="analytics">Analytics</button><button data-tab="ask">Ask</button></nav>
-<div id="notes"><div id="undo" role="status" hidden></div><div id="toast" role="status" hidden></div></div>
+<div id="notes"><div id="undo" role="status" hidden></div><div id="changed" role="status" hidden><span></span><span><button data-act="changeBack">Undo</button><button data-act="keepChange" aria-label="Dismiss">Close</button></span></div><div id="toast" role="status" hidden></div></div>
 <dialog id="capture" aria-labelledby="capture-title"></dialog>
 <dialog id="dlg"></dialog>
 
@@ -247,6 +251,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
     }
     if (p[0] === 'line-items') {
       const v = invoices.find(v => v.items.some(i => i.id === +p[1])) || fail(404, 'That line item or its invoice was already deleted.'), i = v.items.find(i => i.id === +p[1]);
+      const was = {...i};
       if (method === 'DELETE') v.items = v.items.filter(x => x !== i);
       else {
         const agreed = i.amount_cents == null || i.amount_cents === lineAmount(i);
@@ -255,16 +260,16 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
         i[p[2]] = value;
         if (/quantity|unit_price/.test(p[2]) && agreed && lineAmount(i) != null) i.amount_cents = lineAmount(i);
       }
-      check(v); return {ok: true};
+      check(v); return {was};
     }
     if (p[2] === 'restore') { invoices.push(deleted.get(+p[1])); sort(); return {ok: true}; }
     const v = get(p[1]);
     if (p[2] === 'line-items') { v.items.push({id: ++lastId, description: null, quantity: null, unit_price_cents: null, amount_cents: null}); check(v); return {added: lastId}; }
     if (method === 'DELETE') { deleted.set(v.id, v); invoices = invoices.filter(x => x !== v); return {ok: true}; }
-    v[p[2]] = parse(p[2], JSON.parse(body).value); check(v); sort(); return {ok: true};
+    const was = {...v}; v[p[2]] = parse(p[2], JSON.parse(body).value); check(v); sort(); return {was};
   }
   window.fetch = async (path, {method = 'GET', body} = {}) => {
-    if (body) await new Promise(done => setTimeout(done, body instanceof FormData ? 1500 : path === '/api/ask' ? 900 : 0)); // long enough to see the waiting states
+    if (body) await new Promise(done => setTimeout(done, body instanceof FormData ? (body.has('reading') ? 800 : 5000) : path === '/api/ask' ? 900 : 0)); // long enough to see the waiting states
     try { return Response.json(handle(method, path, body)); } catch (e) { if (!e.status) throw e; return Response.json({detail: e.detail}, {status: e.status}); }
   };
   document.querySelector('#csv').addEventListener('click', e => { e.preventDefault(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv()], {type: 'text/csv'})); a.download = 'docket.csv'; a.click(); });
@@ -381,7 +386,7 @@ function paintSheet() {
   table.hidden = !invoices.length; grow();
   const added = blank && $(`[data-path="line-items/${blank}"] .cell`);
   if (added) { blank = null; if (!document.activeElement.matches('.cell')) added.focus(); }
-  $('#sheet .empty').hidden = !!invoices.length;
+  $('#sheet .empty').hidden = !!invoices.length; $('#sheet .hint').hidden = !invoices.length;
   $('#sheet .empty').textContent = 'No invoices yet. Tap New invoice to photograph your first one.';
 }
 // Browsers without field-sizing need help to show a long item name in full.
@@ -418,17 +423,42 @@ async function commit(c) {
   const old = c.defaultValue, value = c.value;
   if (value === old && !c.validity.badInput) return;
   if (c.validity.badInput) { put(c, old); return say("That isn't a valid date. The old value is back."); }
+  const path = c.closest('tr').dataset.path, f = c.dataset.f;
   c.defaultValue = value; loads++; // a load already on its way would bring the old value back
-  const save = api(`/api/${c.closest('tr').dataset.path}/${c.dataset.f}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({value})});
+  const save = api(`/api/${path}/${f}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({value})});
   saving = Promise.allSettled([saving, save]).then(() => {});
+  let was;
   try {
-    await save;
+    ({was} = await save);
   } catch (e) {
     if (c !== typed && c.value === value) put(c, old);
     c.defaultValue = old;
     return say(e.message);
   }
+  setChanged($('#sheet').hidden ? null : {path, f, was});
   load(true).catch(e => say(e.message));
+}
+// One step of undo. The server says what the edit replaced, because an earlier edit may not be on the page yet.
+let changed = null;
+function setChanged(x) {
+  changed = x; $('#changed').hidden = !x;
+  if (!x) return;
+  $('#toast').hidden = true;
+  const old = oldText(x);
+  $('#changed span').textContent = `${FIELDS[x.f]} saved.${old ? ` It was ${old.length > 60 ? old.slice(0, 60) + '...' : old}.` : ''}`;
+  $('#changed [data-act=changeBack]').hidden = x.f === 'amount_cents' && !old; // Docket never lets an amount be cleared
+}
+const oldText = ({f, was}) => f === 'date' && was.date ? day(was.date) : shown(f, was[f]);
+async function changeBack() {
+  await saving;
+  if (!changed) return;
+  const {path, f, was} = changed, text = oldText(changed);
+  const patch = (f, value) => api(`/api/${path}/${f}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({value})});
+  await patch(f, shown(f, was[f]));
+  // A new quantity or price can change the amount, so put the old amount back too.
+  if (/quantity|unit_price/.test(f) && was.amount_cents != null) await patch('amount_cents', shown('amount_cents', was.amount_cents));
+  setChanged(null); await load(true);
+  say(text ? `${FIELDS[f]} is back to ${text.length > 60 ? text.slice(0, 60) + '...' : text}.` : `${FIELDS[f]} is blank again.`);
 }
 $('#sheet').addEventListener('input', e => { typed = e.target; });
 $('#sheet').addEventListener('focusout', e => { if (e.target.matches('.cell')) commit(e.target); });
@@ -440,27 +470,36 @@ $('#sheet').addEventListener('keydown', e => {
 
 // ---------- new invoice ----------
 const online = window.onlineDemo; // set by online/boot.js in the online demo, missing on the laptop
-let pages = [], reading = false, problem = '', duplicate = null;
+let pages = [], reading = false, problem = '', duplicate = null, leaving = false;
+function paintNew() { $('#new').innerHTML = reading ? '<span class="spin"></span>Reading' : pages.length ? 'Finish invoice' : 'New invoice'; }
 function paintCapture() {
+  paintNew();
   const d = $('#capture'), full = pages.length >= 5;
-  if (duplicate) {
+  if (leaving) {
+    d.innerHTML = `<h2 id="capture-title">Discard ${plural(pages.length, 'page')}?</h2><p>You'd have to photograph ${pages.length === 1 ? 'it' : 'them'} again.</p>
+      <div class="row"><button class="pri red" data-act="discard">Discard</button><button class="sec" data-act="stay">Keep ${pages.length === 1 ? 'it' : 'them'}</button></div>`;
+    return $('#capture [data-act=stay]').focus();
+  }
+  if (duplicate && !reading) {
     const v = duplicate;
     d.innerHTML = `<h2 id="capture-title">You already have this one</h2><p>${esc([v.supplier || 'No supplier', v.number, v.date && day(v.date), v.total != null && money(Math.round(v.total * 100))].filter(Boolean).join(', '))}. It hasn't been added.</p>
       ${problem ? `<p id="error" role="alert">${esc(problem)}</p>` : ''}
-      <div class="row"><button class="pri" data-act="close" ${reading ? 'disabled' : ''} autofocus>Leave it out</button><button class="sec" data-act="anyway" ${reading ? 'disabled' : ''}>Add anyway</button></div>`;
+      <div class="row"><button class="pri" data-act="close" autofocus>Leave it out</button><button class="sec" data-act="anyway">Add anyway</button></div>`;
     return;
   }
   d.innerHTML = `<h2 id="capture-title">New invoice</h2>
-    ${reading ? '<p class="row" style="flex-wrap:nowrap" role="status"><span class="spin"></span>Reading the invoice. This can take a minute.</p>' : `<p class="soft">${pages.length ? `${plural(pages.length, 'page')} of up to 5.` : 'Photograph each page of one invoice, then tap Done.'}</p>`}
+    ${reading ? `<p class="row" style="flex-wrap:nowrap" role="status"><span class="spin"></span>${duplicate ? 'Adding the invoice.' : 'Reading the invoice. This can take a minute.'}</p>` : `<p class="soft">${pages.length ? `${plural(pages.length, 'page')} of up to 5.` : 'Photograph each page of one invoice, then tap Done.'}</p>`}
     ${problem ? `<p id="error" role="alert">${esc(problem)}</p>` : ''}
     <div class="thumbs">${pages.map((p, n) => `<div><img src="${p.url}" alt="Page ${n + 1}">${reading ? `Page ${n + 1}` : `<button class="link danger" data-act="drop" data-id="${n}" aria-label="Remove page ${n + 1}">Remove</button>`}</div>`).join('')}</div>
-    ${reading ? '' : `${full ? '' : `<div class="row" style="margin-bottom:14px"><label class="button sec">Take photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label><label class="button sec">Choose photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple></label>${online && !pages.length ? '<button class="sec" data-act="sample">Use a sample photo</button>' : ''}</div>`}
-    <div class="row"><button class="pri" data-act="done" ${pages.length ? '' : 'disabled'}>Done</button><button class="sec" data-act="close">Cancel</button></div>`}`;
+    ${reading ? '<div class="row"><button class="sec" data-act="close">Keep working</button></div>' : `${full ? '' : `<div class="row" style="margin-bottom:14px"><label class="button sec">Take photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label><label class="button sec">Choose photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple></label>${online && !pages.length ? '<button class="sec" data-act="sample">Use a sample photo</button>' : ''}</div>`}
+    <div class="row"><button class="pri" data-act="done" ${pages.length ? '' : 'disabled'}>Done</button><button class="sec" data-act="leave">Cancel</button></div>`}`;
 }
-function clearCapture() { pages.forEach(p => URL.revokeObjectURL(p.url)); pages = []; duplicate = null; problem = ''; }
-$('#new').addEventListener('click', () => { if (!reading) clearCapture(); $('#toast').hidden = true; paintCapture(); $('#capture').showModal(); });
-$('#capture').addEventListener('cancel', e => { if (reading) e.preventDefault(); });
-$('#capture').addEventListener('close', () => { if (!reading) clearCapture(); });
+function clearCapture() { pages.forEach(p => URL.revokeObjectURL(p.url)); pages = []; duplicate = null; problem = ''; leaving = false; paintNew(); }
+$('#new').addEventListener('click', () => { $('#toast').hidden = true; paintCapture(); $('#capture').showModal(); });
+const leave = on => { leaving = on; paintCapture(); if (!on) $('#capture [data-act=leave]').focus(); };
+$('#capture').addEventListener('cancel', e => { if (!reading && !duplicate && pages.length) { e.preventDefault(); leave(!leaving); } });
+// Browsers let a second Escape close a dialog whatever the page says. The photos stay, and the button says Finish invoice.
+$('#capture').addEventListener('close', () => { leaving = false; if (!reading && (duplicate || !pages.length)) clearCapture(); });
 $('#capture').addEventListener('change', e => {
   const files = [...e.target.files], room = 5 - pages.length;
   problem = files.length > room ? `An invoice takes up to 5 pages, so ${plural(files.length - room, 'photo')} didn't fit.` : '';
@@ -476,18 +515,18 @@ async function send(again) {
   let result;
   try { result = await api('/api/invoices', {method: 'POST', body: form}); } catch (e) { problem = e.message; }
   reading = false;
+  const watching = $('#capture').open; // the owner may have gone back to work, so don't move them
   if (!result || !result.added) {
     if (result) duplicate = result.reading;
     paintCapture();
-    if (!$('#capture').open) $('#capture').showModal();
+    if (!watching) say(`${problem || "You already have that invoice, so it hasn't been added."} Tap Finish invoice to continue.`);
     return;
   }
   $('#capture').close(); clearCapture();
-  fresh = result.added; setUndo(null); show('sheet');
+  fresh = result.added; if (watching) { setUndo(null); setChanged(null); show('sheet'); }
   try { await load(true); } catch (e) { return say(e.message); }
-  $('main').scrollTop = 0;
   const v = invoices.find(x => x.id === fresh);
-  document.getElementById('inv' + fresh)?.scrollIntoView({block: 'center'});
+  if (watching) document.getElementById('inv' + fresh)?.scrollIntoView({block: 'center'});
   if (!v) say('Invoice added.');
   else say(`Added ${plural(v.items.length, 'line item')} from ${v.supplier || 'an unnamed supplier'}${v.total_cents == null ? '' : `, ${money(v.total_cents)}`}.${v.adds_up ? '' : " The numbers don't add up, so check them."}`);
 }
@@ -511,6 +550,9 @@ async function once(b, work) {
 const ACT = {
   close: (_, b) => b.closest('dialog').close(),
   drop: id => { URL.revokeObjectURL(pages[id].url); pages.splice(id, 1); problem = ''; paintCapture(); },
+  leave: (_, b) => pages.length ? leave(true) : b.closest('dialog').close(),
+  stay: () => leave(false),
+  discard: () => { clearCapture(); $('#capture').close(); },
   done: () => send(), anyway: () => send(duplicate),
   sample: (_, b) => once(b, async () => {
     const file = await online.sample();
@@ -529,7 +571,7 @@ const ACT = {
     dialog(`<h2>Delete this invoice?</h2><p>${title(v)}. It leaves the sheet, analytics and answers. You can bring it back with Undo.</p>
       <div class="row"><button class="pri red" data-act="confirm" data-id="${v.id}">Delete invoice</button><button class="sec" data-act="close">Keep it</button></div>`);
   },
-  confirm: async id => { const v = find(id); $('#dlg').close(); await api('/api/invoices/' + id, {method: 'DELETE'}); setUndo(v); await load(true); },
+  confirm: async id => { const v = find(id); $('#dlg').close(); setChanged(null); await api('/api/invoices/' + id, {method: 'DELETE'}); setUndo(v); await load(true); },
   addItem: (id, b) => once(b, async () => { blank = (await api(`/api/invoices/${id}/line-items`, {method: 'POST'})).added; await load(true); }),
   removeItem: async (id, b) => {
     const add = b.closest('tbody').querySelector('[data-act=addItem]');
@@ -541,9 +583,11 @@ const ACT = {
     // The dialog gives focus back to this button, unless the row went while it was open.
     $('#dlg').addEventListener('close', () => { if (!b.isConnected) (add.isConnected ? add : $('#new')).focus({preventScroll: true}); }, {once: true});
   },
-  confirmItem: async id => { $('#dlg').close(); await api('/api/line-items/' + id, {method: 'DELETE'}); await load(true); },
+  confirmItem: async id => { $('#dlg').close(); setChanged(null); await api('/api/line-items/' + id, {method: 'DELETE'}); await load(true); },
   restore: async id => { await api(`/api/invoices/${id}/restore`, {method: 'POST'}); setUndo(null); fresh = +id; await load(true); say('The invoice is back.'); },
   dismiss: () => setUndo(null),
+  changeBack: (_, b) => once(b, changeBack),
+  keepChange: () => setChanged(null),
   month: id => { picked = id; paintAnalytics(); $(`.months [data-id="${id}"]`).focus(); },
   question: id => ask(id),
 };
@@ -553,6 +597,7 @@ document.addEventListener('click', async e => {
   if (b) try { await ACT[b.dataset.act](b.dataset.id, b); } catch (error) { say(error.message); }
 });
 function show(tab) {
+  if (tab !== 'sheet') setChanged(null);
   $all('main>section').forEach(s => { s.hidden = s.id !== tab; });
   $all('[data-tab]').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('#csv').hidden = tab !== 'sheet'; grow();
