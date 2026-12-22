@@ -6,7 +6,11 @@ requires-python = ">=3.12"
 dependencies = ["fastapi", "uvicorn", "python-multipart", "openai"]
 
 [dependency-groups]
-dev = ["pytest", "httpx2"]
+dev = [
+    "pytest",
+    "httpx2",
+    "pyarrow>=27.0.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

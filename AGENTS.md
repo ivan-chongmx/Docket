@@ -8,6 +8,7 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 - Made-up data: `uv run python -m docket.demo load`. `reset` erases everything first.
 - Tests: `uv run pytest`
 - Real AI: put `DOCKET_AI_KEY`, `DOCKET_AI_MODEL` and `DOCKET_AI_URL` in `.env`, which git ignores, and add `--env-file .env` after `uv run`. Never open `.env`.
+- Scoring, issue #12: `uv run python -m docket.evaluate sample`, then `run practice` and `score practice` with `--env-file .env`. Use `test` only for the final score.
 - `DOCKET_DATA` moves the database and photos. The default is `data/`, which git ignores.
 
 ## Key decisions
@@ -17,6 +18,11 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 - Every model call goes through `ai.complete`. Tests replace only that.
 - The model writes SQL for a question. `db.run_query` runs it read-only, one statement, with time and row limits.
 - "Add anyway" sends the reading back from the page, so the server keeps nothing for a duplicate.
+- The evaluation uses `mychen76/invoices-and-receipts_ocr_v1`, which states no licence. Its photos and answers stay in `data/eval/`, never in the repo.
+- Readings are saved in a folder named after the model and a hash of `READ_PROMPT`, so a changed prompt is read afresh and an unchanged one costs no requests.
+- `run` starts a reading every 5 seconds, because the free tier allows 15 a minute. At a limit it waits 60 seconds and tries once more, then stops. Docket can't tell the per-minute limit from the daily one.
+- Dates are scored only when day and month can't be swapped. Most of the dataset is American, and Docket's prompt reads dates day first.
+- An invoice's seller is cut at the first digit to drop the address. Either its net or gross line amount counts as right.
 - The page has no framework or build step. Invoice text goes in through `.value`, `.textContent` or `esc()`.
 
 ## Known problems
