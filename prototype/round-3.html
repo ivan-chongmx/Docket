@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, THROWAWAY. Not the real app.
+  Round 3 asks: does the page look better after the 12 rules of the craft skill?
+  It is docket/page.html with new styles, a few template changes and a pretend server (the first script).
+  Made-up data, kept in memory. Reloading the page resets it. No AI, no server.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docket prototype, round 3</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+/* One green-grey ramp, one accent. Space: 4 8 12 16 24 32. Type: 13 15 18 40. Lines divide, shadows are only for what floats. */
+:root{
+  --bg:#f7f9f7;--raised:#fdfefd;--tint:#e9f0ec;--line:#dbe2de;--edge:#7d8a85;--soft:#55605c;--ink:#17201d;
+  --acc:#1f5c45;--acc-hover:#194b38;--acc-press:#133a2b;--bar-rest:#b5cbc1;
+  --red:#a92626;--red-hover:#8c1d1d;--red-bg:#fbeaea;--warn-bg:#fff3d6;--warn-ink:#6b4700;
+  --float:0 1px 2px rgb(23 32 29/.08),0 8px 24px rgb(23 32 29/.14);
+}
+[hidden]{display:none!important}
+@media (hover:hover){ /* a tap on a phone would leave these stuck on */
+  .pri:hover{background:var(--acc-hover)}
+  .red:hover{background:var(--red-hover)}
+  .sec:hover{background:var(--tint)}
+  .link:hover{color:var(--acc);background:var(--tint)}
+  .danger:hover{color:var(--red);background:var(--red-bg)}
+  nav button:hover{background:var(--tint);color:var(--ink)}
+  .cell:hover{background:var(--tint)}
+  .months button:hover{background:var(--tint)}
+  .chips button:hover{background:var(--tint);border-color:var(--edge)}
+  summary:hover{color:var(--acc)}
+  #notes button:hover{background:rgb(255 255 255/.12)}
+}
+body{margin:0;height:100dvh;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;grid-template:auto auto 1fr auto/minmax(0,1fr);grid-template-areas:"top" "demo" "main" "nav"}
+button,input,textarea{font:inherit;color:inherit}
+button,.button{cursor:pointer;border:1px solid transparent;background:none;border-radius:8px;padding:8px 12px;display:inline-block;transition:background-color 150ms ease-out,border-color 150ms ease-out,color 150ms ease-out}
+:is(button,input,textarea,summary,a,.behind):focus-visible,.button:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+h1,h2,p{margin:0} h1,h2{font-size:18px;line-height:1.3} h2{font-weight:600}
+.soft{color:var(--soft)} .small{font-size:13px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.pri{background:var(--acc);color:var(--raised);font-weight:600}
+.pri:active{background:var(--acc-press)}
+.red{background:var(--red)} .red:active{background:var(--red-hover)}
+.sec{border-color:var(--edge);background:var(--raised)}
+.sec:active{background:var(--line)}
+.link{padding:8px;color:var(--soft);font-size:13px;font-weight:600;text-decoration:none}
+.link:active{background:var(--line)}
+
+button:disabled,button:disabled:hover{background:var(--line);border-color:transparent;color:var(--soft);cursor:default}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .between{justify-content:space-between}
+.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:s .8s linear infinite;flex:none}
+@keyframes s{to{transform:rotate(1turn)}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes fade{from{opacity:0}}
+
+header{grid-area:top;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+header .link{color:var(--acc)}
+#demo{grid-area:demo;background:var(--warn-bg);color:var(--warn-ink);font-size:13px;padding:8px 16px}
+main{grid-area:main;min-height:0;overflow:auto;overscroll-behavior:contain;isolation:isolate}
+nav{grid-area:nav;display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{border:0;border-radius:0;padding:12px 4px;color:var(--soft);font-weight:600;border-top:3px solid transparent}
+nav button:active{background:var(--line)}
+nav button[aria-current=page]{color:var(--acc);border-top-color:var(--acc)}
+nav button:focus-visible{outline-offset:-4px}
+
+/* sheet */
+table{border-collapse:collapse;width:100%}
+#sheet table{table-layout:fixed;width:calc(100% - 16px);margin:0 8px 32px}
+th{font-size:13px;font-weight:600;color:var(--soft);text-align:left;padding:8px;background:var(--bg);white-space:nowrap}
+#sheet th{position:sticky;top:0;z-index:1;box-shadow:inset 0 -1px var(--line)}
+td{border-bottom:1px solid var(--line);padding:0;vertical-align:top}
+#sheet tbody tr:last-child td{border-bottom:0}
+col.q{width:48px} col.p{width:68px} col.a{width:84px} col.x{width:36px}
+.x button{width:100%;padding:8px 0;border:0;line-height:1.4;color:var(--soft)}
+.x button:focus-visible{outline-offset:-2px}
+.cell{display:block;width:100%;min-width:0;margin:0;border:0;background:none;padding:8px;border-radius:4px;text-overflow:ellipsis;resize:none;overflow:hidden;field-sizing:content;line-height:1.4;transition:background-color 150ms ease-out}
+input.cell{field-sizing:fixed}
+ .cell:focus{background:var(--raised);outline-offset:-2px!important}
+.cell.num{text-align:right}
+.inv td{padding:24px 0 8px;border-bottom-color:var(--edge)}
+tbody+tbody .inv td{padding-top:32px}
+.fresh td{background:var(--tint)}
+.inv .head{display:flex;gap:4px;padding-right:36px} /* the total sits above the amounts */
+.inv .head .cell{font-size:18px;font-weight:650;padding-block:4px} .inv .head .num{width:112px;flex:none}
+.inv .facts{display:flex;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--soft)}
+.inv .facts .cell{width:auto;padding:4px 8px} .inv .facts [data-f=number]{width:112px} .inv .facts [data-f=gst_cents]{width:92px;text-align:left} .gst{display:flex;align-items:center;padding-left:8px}
+.inv .facts [type=date]{width:132px} .inv .acts{margin-left:auto}
+.warn{background:var(--warn-bg);color:var(--warn-ink);font-size:13px;padding:8px 12px;border-radius:8px;margin:8px 8px 4px}
+.empty{padding:32px 24px;color:var(--soft)}
+
+/* analytics */
+.page{padding:24px 16px 32px}
+.big{font-size:40px;font-weight:650;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:4px 0}
+.card{padding-bottom:32px}.card:last-child{padding:0}
+.months{display:flex;gap:8px;height:224px;margin:24px 0 8px;overflow-x:auto}
+.months button{flex:1 0 76px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:8px 4px;gap:4px;color:var(--soft)}
+.months b{font-weight:600;font-variant-numeric:tabular-nums}
+.months button:focus-visible{outline-offset:-2px}
+.months button:active{background:var(--line)}
+.months i{flex:none;width:100%;max-width:88px;background:var(--bar-rest);border-radius:4px 4px 0 0;transition:background-color 150ms ease-out}
+.months [aria-pressed=true]{color:var(--ink)}.months [aria-pressed=true] i{background:var(--acc)}
+.tip{margin-bottom:32px}
+.line{margin-top:12px}.line .row{flex-wrap:nowrap;gap:16px}.line b,.up>b{white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
+.line .b{height:8px;margin-top:4px;background:var(--acc);border-radius:0 4px 4px 0;min-width:2px}
+.up{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}.up:last-child{border:0}
+.card>.soft{margin-top:8px}
+
+/* ask */
+#ask{min-height:100%;display:grid;grid-template:1fr auto/minmax(0,1fr)}
+.thread{padding:16px;display:flex;flex-direction:column;gap:12px}
+.msg{background:var(--tint);border-radius:4px 16px 16px 16px;padding:12px 16px;max-width:88%;align-self:flex-start;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;background:var(--acc);color:var(--raised);border-radius:16px 16px 4px 16px}
+.dots{display:flex;gap:4px;padding:16px}.dots i{width:8px;height:8px;border-radius:50%;background:var(--soft);animation:d 1.2s ease-in-out infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes d{0%,60%,100%{opacity:.3}30%{opacity:1}}
+.composer{position:sticky;bottom:0;z-index:1;background:var(--bg);padding:12px 16px;border-top:1px solid var(--line)}.composer form{display:flex;gap:8px}
+.composer input{flex:1;min-width:0;border:1px solid var(--edge);border-radius:8px;padding:8px 12px;background:var(--raised)}
+.composer input::placeholder{color:var(--soft)}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:-4px -4px 8px;padding:4px;scrollbar-width:none}
+.chips button{white-space:nowrap;border-color:var(--line);font-size:13px;padding:8px 12px;border-radius:99px}
+.chips button:active{background:var(--line)}
+summary{cursor:pointer;font-size:13px;color:var(--soft);padding:8px 0;border-radius:4px}
+.behind{max-height:240px;overflow:auto}.behind td{font-size:13px;padding:4px 8px;white-space:nowrap} .behind th{background:none} .behind td{border-color:var(--bar-rest)}
+
+/* What floats. Only the messages need a z-index: main keeps its own layers inside, and dialogs open above everything. */
+#notes{position:fixed;z-index:1;left:12px;right:12px;bottom:72px;display:grid;gap:8px;pointer-events:none}
+#notes>div{pointer-events:auto;background:var(--ink);color:var(--raised);padding:12px 16px;border-radius:8px;box-shadow:var(--float);display:flex;gap:12px;align-items:center;justify-content:space-between;animation:rise 180ms ease-out}
+#undo span:last-child{white-space:nowrap}
+#notes button{color:#bfe8d5;padding:4px 8px;font-weight:600} #notes button:focus-visible{outline-color:#bfe8d5}
+dialog{border:0;border-radius:12px;padding:24px;width:424px;max-width:94vw;max-height:90dvh;color:inherit;background:var(--raised);box-shadow:var(--float)}
+dialog[open]{animation:rise 180ms ease-out} dialog[open]::backdrop{animation:fade 180ms ease-out}
+dialog::backdrop{background:rgb(23 32 29/.5)}
+dialog p{margin:8px 0 16px}
+#error{background:var(--red-bg);color:var(--red-hover);padding:8px 12px;border-radius:8px}
+.thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px} .thumbs:empty{display:none}
+.thumbs div{text-align:center;font-size:13px}
+.thumbs img{width:100%;height:112px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
+.photo{width:100%;display:block;margin:12px 0;border:1px solid var(--line)}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+@media (pointer:coarse){.cell,.composer input,.inv .facts .cell{font-size:16px}.inv .facts [type=date]{width:144px}} /* iPhones zoom in on smaller inputs */
+@media (prefers-reduced-motion:reduce){*,::backdrop{transition:none!important}dialog[open],dialog[open]::backdrop,#notes>div,.dots i{animation:none}.spin{animation-duration:4s}}
+@media (min-width:800px){
+  body{grid-template:auto auto 1fr/176px minmax(0,1fr);grid-template-areas:"top top" "demo demo" "nav main"}
+  header{padding-inline:24px} #demo{padding-inline:24px}
+  nav{display:block;border:0;border-right:1px solid var(--line);padding-top:12px}
+  nav button{display:block;width:100%;text-align:left;padding:12px 20px;border-top:0;border-left:4px solid transparent}
+  nav button[aria-current=page]{border-left-color:var(--acc);background:var(--tint)}
+  #sheet table{width:calc(100% - 48px);max-width:960px;margin-left:24px}
+  col.q{width:80px} col.p{width:104px} col.a{width:120px}
+  .page{padding:32px;max-width:1080px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:0 64px;align-items:start}
+  .lead{position:sticky;top:32px}
+  .big{font-size:56px}
+  .months{height:280px}
+  .chips{flex-wrap:wrap}
+  .thread,.composer>*{max-width:760px} .thread{padding:24px 32px;max-width:824px;width:100%}.composer{padding:12px 32px 24px}
+  #notes{left:auto;right:24px;bottom:24px;width:440px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Docket</h1>
+  <div class="row"><a class="button link" id="csv" href="/api/sheet.csv" download>Download</a><button class="pri" id="new">New invoice</button></div>
+</header>
+<div id="demo" hidden>Demo mode. Photos aren't read yet, so each one adds the same made-up invoice.</div>
+<main>
+  <section id="sheet" aria-label="Sheet">
+    <table hidden><colgroup><col><col class="q"><col class="p"><col class="a"><col class="x"></colgroup>
+      <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th aria-label="Delete"></th></tr></thead></table>
+    <p class="empty">Loading your sheet.</p>
+  </section>
+  <section id="analytics" aria-label="Analytics" hidden></section>
+  <section id="ask" aria-label="Ask" hidden>
+    <div class="thread" aria-live="polite"><div class="msg">Hi, ask me anything about your invoices.</div></div>
+    <div class="composer"><div class="chips"></div>
+      <form><input aria-label="Your question" placeholder="Type a question" autocomplete="off" maxlength="500"><button class="pri">Ask</button></form></div>
+  </section>
+</main>
+<nav aria-label="Pages"><button data-tab="sheet" aria-current="page">Sheet</button><button data-tab="analytics">Analytics</button><button data-tab="ask">Ask</button></nav>
+<div id="notes"><div id="undo" role="status" hidden></div><div id="toast" role="status" hidden></div></div>
+<dialog id="capture" aria-labelledby="capture-title"></dialog>
+<dialog id="dlg"></dialog>
+
+<script>
+// PROTOTYPE ONLY. A pretend server inside this file, so it opens with a double-click. Reloading resets it.
+(() => {
+  'use strict';
+  let invoices = [{"id":32,"supplier":"Northside Dairy","number":"ND-4421","date":"2026-12-21","gst_cents":0,"total_cents":27525,"adds_up":true,"pages":0,"items":[{"id":99,"invoice_id":32,"description":"Full cream milk 2L","quantity":40.0,"unit_price_cents":355,"amount_cents":14200},{"id":100,"invoice_id":32,"description":"Oat milk 1L","quantity":20.0,"unit_price_cents":340,"amount_cents":6800},{"id":101,"invoice_id":32,"description":"Butter 500g","quantity":9.0,"unit_price_cents":725,"amount_cents":6525}]},{"id":31,"supplier":"Riverbend Coffee","number":"RC-876","date":"2026-12-19","gst_cents":0,"total_cents":47800,"adds_up":true,"pages":0,"items":[{"id":97,"invoice_id":31,"description":"House blend beans 1kg","quantity":12.0,"unit_price_cents":2950,"amount_cents":35400},{"id":98,"invoice_id":31,"description":"Decaf beans 1kg","quantity":4.0,"unit_price_cents":3100,"amount_cents":12400}]},{"id":30,"supplier":"Harvest Lane Produce","number":"HL-20528","date":"2026-12-17","gst_cents":0,"total_cents":35150,"adds_up":true,"pages":0,"items":[{"id":93,"invoice_id":30,"description":"Avocados tray","quantity":1.0,"unit_price_cents":3200,"amount_cents":3200},{"id":94,"invoice_id":30,"description":"Tomatoes 5kg","quantity":5.0,"unit_price_cents":1790,"amount_cents":8950},{"id":95,"invoice_id":30,"description":"Free range eggs 15 dozen","quantity":2.0,"unit_price_cents":7650,"amount_cents":15300},{"id":96,"invoice_id":30,"description":"Baby spinach 1kg","quantity":7.0,"unit_price_cents":1100,"amount_cents":7700}]},{"id":29,"supplier":"Northside Dairy","number":"ND-4420","date":"2026-12-14","gst_cents":0,"total_cents":26695,"adds_up":true,"pages":0,"items":[{"id":90,"invoice_id":29,"description":"Full cream milk 2L","quantity":36.0,"unit_price_cents":355,"amount_cents":12780},{"id":91,"invoice_id":29,"description":"Oat milk 1L","quantity":26.0,"unit_price_cents":340,"amount_cents":8840},{"id":92,"invoice_id":29,"description":"Butter 500g","quantity":7.0,"unit_price_cents":725,"amount_cents":5075}]},{"id":28,"supplier":"Corner Packaging","number":"CP-338","date":"2026-12-10","gst_cents":3465,"total_cents":38115,"adds_up":true,"pages":0,"items":[{"id":87,"invoice_id":28,"description":"Takeaway cups 8oz, box 1000","quantity":2.0,"unit_price_cents":9800,"amount_cents":19600},{"id":88,"invoice_id":28,"description":"Napkins, carton","quantity":1.0,"unit_price_cents":4250,"amount_cents":4250},{"id":89,"invoice_id":28,"description":"Lids, box 1000","quantity":2.0,"unit_price_cents":5400,"amount_cents":10800}]},{"id":27,"supplier":"Harvest Lane Produce","number":"HL-20527","date":"2026-12-10","gst_cents":0,"total_cents":61920,"adds_up":true,"pages":0,"items":[{"id":83,"invoice_id":27,"description":"Avocados tray","quantity":4.0,"unit_price_cents":3200,"amount_cents":12800},{"id":84,"invoice_id":27,"description":"Tomatoes 5kg","quantity":3.0,"unit_price_cents":1790,"amount_cents":5370},{"id":85,"invoice_id":27,"description":"Free range eggs 15 dozen","quantity":5.0,"unit_price_cents":7650,"amount_cents":38250},{"id":86,"invoice_id":27,"description":"Baby spinach 1kg","quantity":5.0,"unit_price_cents":1100,"amount_cents":5500}]},{"id":26,"supplier":"Northside Dairy","number":"ND-4419","date":"2026-12-07","gst_cents":0,"total_cents":29640,"adds_up":true,"pages":0,"items":[{"id":80,"invoice_id":26,"description":"Full cream milk 2L","quantity":42.0,"unit_price_cents":355,"amount_cents":14910},{"id":81,"invoice_id":26,"description":"Oat milk 1L","quantity":22.0,"unit_price_cents":340,"amount_cents":7480},{"id":82,"invoice_id":26,"description":"Butter 500g","quantity":10.0,"unit_price_cents":725,"amount_cents":7250}]},{"id":25,"supplier":"Riverbend Coffee","number":"RC-875","date":"2026-12-05","gst_cents":0,"total_cents":50450,"adds_up":true,"pages":0,"items":[{"id":78,"invoice_id":25,"description":"House blend beans 1kg","quantity":15.0,"unit_price_cents":2950,"amount_cents":44250},{"id":79,"invoice_id":25,"description":"Decaf beans 1kg","quantity":2.0,"unit_price_cents":3100,"amount_cents":6200}]},{"id":24,"supplier":"Harvest Lane Produce","number":"HL-20526","date":"2026-12-03","gst_cents":0,"total_cents":43390,"adds_up":true,"pages":0,"items":[{"id":74,"invoice_id":24,"description":"Avocados tray","quantity":2.0,"unit_price_cents":3200,"amount_cents":6400},{"id":75,"invoice_id":24,"description":"Tomatoes 5kg","quantity":6.0,"unit_price_cents":1790,"amount_cents":10740},{"id":76,"invoice_id":24,"description":"Free range eggs 15 dozen","quantity":3.0,"unit_price_cents":7650,"amount_cents":22950},{"id":77,"invoice_id":24,"description":"Baby spinach 1kg","quantity":3.0,"unit_price_cents":1100,"amount_cents":3300}]},{"id":23,"supplier":"Northside Dairy","number":"ND-4418","date":"2026-11-30","gst_cents":0,"total_cents":28810,"adds_up":true,"pages":0,"items":[{"id":71,"invoice_id":23,"description":"Full cream milk 2L","quantity":38.0,"unit_price_cents":355,"amount_cents":13490},{"id":72,"invoice_id":23,"description":"Oat milk 1L","quantity":28.0,"unit_price_cents":340,"amount_cents":9520},{"id":73,"invoice_id":23,"description":"Butter 500g","quantity":8.0,"unit_price_cents":725,"amount_cents":5800}]},{"id":22,"supplier":"Harvest Lane Produce","number":"HL-20525","date":"2026-11-26","gst_cents":0,"total_cents":36960,"adds_up":true,"pages":0,"items":[{"id":67,"invoice_id":22,"description":"Avocados tray","quantity":5.0,"unit_price_cents":3200,"amount_cents":16000},{"id":68,"invoice_id":22,"description":"Tomatoes 5kg","quantity":4.0,"unit_price_cents":1790,"amount_cents":7160},{"id":69,"invoice_id":22,"description":"Free range eggs 15 dozen","quantity":1.0,"unit_price_cents":7200,"amount_cents":7200},{"id":70,"invoice_id":22,"description":"Baby spinach 1kg","quantity":6.0,"unit_price_cents":1100,"amount_cents":6600}]},{"id":21,"supplier":"Northside Dairy","number":"ND-4417","date":"2026-11-23","gst_cents":0,"total_cents":28130,"adds_up":true,"pages":0,"items":[{"id":64,"invoice_id":21,"description":"Full cream milk 2L","quantity":44.0,"unit_price_cents":355,"amount_cents":15620},{"id":65,"invoice_id":21,"description":"Oat milk 1L","quantity":24.0,"unit_price_cents":340,"amount_cents":8160},{"id":66,"invoice_id":21,"description":"Butter 500g","quantity":6.0,"unit_price_cents":725,"amount_cents":4350}]},{"id":20,"supplier":"Riverbend Coffee","number":"RC-874","date":"2026-11-21","gst_cents":0,"total_cents":53850,"adds_up":true,"pages":0,"items":[{"id":62,"invoice_id":20,"description":"House blend beans 1kg","quantity":13.0,"unit_price_cents":2950,"amount_cents":38350},{"id":63,"invoice_id":20,"description":"Decaf beans 1kg","quantity":5.0,"unit_price_cents":3100,"amount_cents":15500}]},{"id":19,"supplier":"Harvest Lane Produce","number":"HL-20524","date":"2026-11-19","gst_cents":0,"total_cents":46380,"adds_up":true,"pages":0,"items":[{"id":58,"invoice_id":19,"description":"Avocados tray","quantity":3.0,"unit_price_cents":3200,"amount_cents":9600},{"id":59,"invoice_id":19,"description":"Tomatoes 5kg","quantity":2.0,"unit_price_cents":1790,"amount_cents":3580},{"id":60,"invoice_id":19,"description":"Free range eggs 15 dozen","quantity":4.0,"unit_price_cents":7200,"amount_cents":28800},{"id":61,"invoice_id":19,"description":"Baby spinach 1kg","quantity":4.0,"unit_price_cents":1100,"amount_cents":4400}]},{"id":18,"supplier":"Northside Dairy","number":"ND-4416","date":"2026-11-16","gst_cents":0,"total_cents":25725,"adds_up":true,"pages":0,"items":[{"id":55,"invoice_id":18,"description":"Full cream milk 2L","quantity":40.0,"unit_price_cents":310,"amount_cents":12400},{"id":56,"invoice_id":18,"description":"Oat milk 1L","quantity":20.0,"unit_price_cents":340,"amount_cents":6800},{"id":57,"invoice_id":18,"description":"Butter 500g","quantity":9.0,"unit_price_cents":725,"amount_cents":6525}]},{"id":17,"supplier":"Corner Packaging","number":"CP-337","date":"2026-11-12","gst_cents":3465,"total_cents":38115,"adds_up":true,"pages":0,"items":[{"id":52,"invoice_id":17,"description":"Takeaway cups 8oz, box 1000","quantity":2.0,"unit_price_cents":9800,"amount_cents":19600},{"id":53,"invoice_id":17,"description":"Napkins, carton","quantity":1.0,"unit_price_cents":4250,"amount_cents":4250},{"id":54,"invoice_id":17,"description":"Lids, box 1000","quantity":2.0,"unit_price_cents":5400,"amount_cents":10800}]},{"id":16,"supplier":"Harvest Lane Produce","number":"HL-20523","date":"2026-11-12","gst_cents":0,"total_cents":34550,"adds_up":true,"pages":0,"items":[{"id":48,"invoice_id":16,"description":"Avocados tray","quantity":1.0,"unit_price_cents":3200,"amount_cents":3200},{"id":49,"invoice_id":16,"description":"Tomatoes 5kg","quantity":5.0,"unit_price_cents":1850,"amount_cents":9250},{"id":50,"invoice_id":16,"description":"Free range eggs 15 dozen","quantity":2.0,"unit_price_cents":7200,"amount_cents":14400},{"id":51,"invoice_id":16,"description":"Baby spinach 1kg","quantity":7.0,"unit_price_cents":1100,"amount_cents":7700}]},{"id":15,"supplier":"Northside Dairy","number":"ND-4415","date":"2026-11-09","gst_cents":0,"total_cents":25075,"adds_up":true,"pages":0,"items":[{"id":45,"invoice_id":15,"description":"Full cream milk 2L","quantity":36.0,"unit_price_cents":310,"amount_cents":11160},{"id":46,"invoice_id":15,"description":"Oat milk 1L","quantity":26.0,"unit_price_cents":340,"amount_cents":8840},{"id":47,"invoice_id":15,"description":"Butter 500g","quantity":7.0,"unit_price_cents":725,"amount_cents":5075}]},{"id":14,"supplier":"Riverbend Coffee","number":"RC-873","date":"2026-11-07","gst_cents":0,"total_cents":52500,"adds_up":true,"pages":0,"items":[{"id":43,"invoice_id":14,"description":"House blend beans 1kg","quantity":16.0,"unit_price_cents":2700,"amount_cents":43200},{"id":44,"invoice_id":14,"description":"Decaf beans 1kg","quantity":3.0,"unit_price_cents":3100,"amount_cents":9300}]},{"id":13,"supplier":"Harvest Lane Produce","number":"HL-20522","date":"2026-11-05","gst_cents":0,"total_cents":59850,"adds_up":true,"pages":0,"items":[{"id":39,"invoice_id":13,"description":"Avocados tray","quantity":4.0,"unit_price_cents":3200,"amount_cents":12800},{"id":40,"invoice_id":13,"description":"Tomatoes 5kg","quantity":3.0,"unit_price_cents":1850,"amount_cents":5550},{"id":41,"invoice_id":13,"description":"Free range eggs 15 dozen","quantity":5.0,"unit_price_cents":7200,"amount_cents":36000},{"id":42,"invoice_id":13,"description":"Baby spinach 1kg","quantity":5.0,"unit_price_cents":1100,"amount_cents":5500}]},{"id":12,"supplier":"Northside Dairy","number":"ND-4414","date":"2026-11-02","gst_cents":0,"total_cents":27400,"adds_up":true,"pages":0,"items":[{"id":36,"invoice_id":12,"description":"Full cream milk 2L","quantity":42.0,"unit_price_cents":310,"amount_cents":13020},{"id":37,"invoice_id":12,"description":"Oat milk 1L","quantity":22.0,"unit_price_cents":340,"amount_cents":7480},{"id":38,"invoice_id":12,"description":"Butter 500g","quantity":10.0,"unit_price_cents":690,"amount_cents":6900}]},{"id":11,"supplier":"Harvest Lane Produce","number":"HL-20521","date":"2026-10-29","gst_cents":0,"total_cents":42400,"adds_up":true,"pages":0,"items":[{"id":32,"invoice_id":11,"description":"Avocados tray","quantity":2.0,"unit_price_cents":3200,"amount_cents":6400},{"id":33,"invoice_id":11,"description":"Tomatoes 5kg","quantity":6.0,"unit_price_cents":1850,"amount_cents":11100},{"id":34,"invoice_id":11,"description":"Free range eggs 15 dozen","quantity":3.0,"unit_price_cents":7200,"amount_cents":21600},{"id":35,"invoice_id":11,"description":"Baby spinach 1kg","quantity":3.0,"unit_price_cents":1100,"amount_cents":3300}]},{"id":10,"supplier":"Northside Dairy","number":"ND-4413","date":"2026-10-26","gst_cents":0,"total_cents":26820,"adds_up":true,"pages":0,"items":[{"id":29,"invoice_id":10,"description":"Full cream milk 2L","quantity":38.0,"unit_price_cents":310,"amount_cents":11780},{"id":30,"invoice_id":10,"description":"Oat milk 1L","quantity":28.0,"unit_price_cents":340,"amount_cents":9520},{"id":31,"invoice_id":10,"description":"Butter 500g","quantity":8.0,"unit_price_cents":690,"amount_cents":5520}]},{"id":9,"supplier":"Riverbend Coffee","number":"RC-872","date":"2026-10-24","gst_cents":0,"total_cents":40900,"adds_up":true,"pages":0,"items":[{"id":27,"invoice_id":9,"description":"House blend beans 1kg","quantity":14.0,"unit_price_cents":2700,"amount_cents":37800},{"id":28,"invoice_id":9,"description":"Decaf beans 1kg","quantity":1.0,"unit_price_cents":3100,"amount_cents":3100}]},{"id":8,"supplier":"Harvest Lane Produce","number":"HL-20520","date":"2026-10-22","gst_cents":0,"total_cents":37200,"adds_up":true,"pages":0,"items":[{"id":23,"invoice_id":8,"description":"Avocados tray","quantity":5.0,"unit_price_cents":3200,"amount_cents":16000},{"id":24,"invoice_id":8,"description":"Tomatoes 5kg","quantity":4.0,"unit_price_cents":1850,"amount_cents":7400},{"id":25,"invoice_id":8,"description":"Free range eggs 15 dozen","quantity":1.0,"unit_price_cents":7200,"amount_cents":7200},{"id":26,"invoice_id":8,"description":"Baby spinach 1kg","quantity":6.0,"unit_price_cents":1100,"amount_cents":6600}]},{"id":7,"supplier":"Northside Dairy","number":"ND-4412","date":"2026-10-19","gst_cents":0,"total_cents":25940,"adds_up":true,"pages":0,"items":[{"id":20,"invoice_id":7,"description":"Full cream milk 2L","quantity":44.0,"unit_price_cents":310,"amount_cents":13640},{"id":21,"invoice_id":7,"description":"Oat milk 1L","quantity":24.0,"unit_price_cents":340,"amount_cents":8160},{"id":22,"invoice_id":7,"description":"Butter 500g","quantity":6.0,"unit_price_cents":690,"amount_cents":4140}]},{"id":6,"supplier":"Corner Packaging","number":"CP-336","date":"2026-10-15","gst_cents":3465,"total_cents":38115,"adds_up":true,"pages":0,"items":[{"id":17,"invoice_id":6,"description":"Takeaway cups 8oz, box 1000","quantity":2.0,"unit_price_cents":9800,"amount_cents":19600},{"id":18,"invoice_id":6,"description":"Napkins, carton","quantity":1.0,"unit_price_cents":4250,"amount_cents":4250},{"id":19,"invoice_id":6,"description":"Lids, box 1000","quantity":2.0,"unit_price_cents":5400,"amount_cents":10800}]},{"id":5,"supplier":"Harvest Lane Produce","number":"HL-20519","date":"2026-10-15","gst_cents":0,"total_cents":46500,"adds_up":true,"pages":0,"items":[{"id":13,"invoice_id":5,"description":"Avocados tray","quantity":3.0,"unit_price_cents":3200,"amount_cents":9600},{"id":14,"invoice_id":5,"description":"Tomatoes 5kg","quantity":2.0,"unit_price_cents":1850,"amount_cents":3700},{"id":15,"invoice_id":5,"description":"Free range eggs 15 dozen","quantity":4.0,"unit_price_cents":7200,"amount_cents":28800},{"id":16,"invoice_id":5,"description":"Baby spinach 1kg","quantity":4.0,"unit_price_cents":1100,"amount_cents":4400}]},{"id":4,"supplier":"Northside Dairy","number":"ND-4411","date":"2026-10-12","gst_cents":0,"total_cents":25410,"adds_up":true,"pages":0,"items":[{"id":10,"invoice_id":4,"description":"Full cream milk 2L","quantity":40.0,"unit_price_cents":310,"amount_cents":12400},{"id":11,"invoice_id":4,"description":"Oat milk 1L","quantity":20.0,"unit_price_cents":340,"amount_cents":6800},{"id":12,"invoice_id":4,"description":"Butter 500g","quantity":9.0,"unit_price_cents":690,"amount_cents":6210}]},{"id":3,"supplier":"Riverbend Coffee","number":"RC-871","date":"2026-10-10","gst_cents":0,"total_cents":44800,"adds_up":true,"pages":0,"items":[{"id":8,"invoice_id":3,"description":"House blend beans 1kg","quantity":12.0,"unit_price_cents":2700,"amount_cents":32400},{"id":9,"invoice_id":3,"description":"Decaf beans 1kg","quantity":4.0,"unit_price_cents":3100,"amount_cents":12400}]},{"id":2,"supplier":"Harvest Lane Produce","number":"HL-20518","date":"2026-10-08","gst_cents":0,"total_cents":34550,"adds_up":true,"pages":0,"items":[{"id":4,"invoice_id":2,"description":"Avocados tray","quantity":1.0,"unit_price_cents":3200,"amount_cents":3200},{"id":5,"invoice_id":2,"description":"Tomatoes 5kg","quantity":5.0,"unit_price_cents":1850,"amount_cents":9250},{"id":6,"invoice_id":2,"description":"Free range eggs 15 dozen","quantity":2.0,"unit_price_cents":7200,"amount_cents":14400},{"id":7,"invoice_id":2,"description":"Baby spinach 1kg","quantity":7.0,"unit_price_cents":1100,"amount_cents":7700}]},{"id":1,"supplier":"Northside Dairy","number":"ND-4410","date":"2026-10-05","gst_cents":0,"total_cents":24830,"adds_up":true,"pages":0,"items":[{"id":1,"invoice_id":1,"description":"Full cream milk 2L","quantity":36.0,"unit_price_cents":310,"amount_cents":11160},{"id":2,"invoice_id":1,"description":"Oat milk 1L","quantity":26.0,"unit_price_cents":340,"amount_cents":8840},{"id":3,"invoice_id":1,"description":"Butter 500g","quantity":7.0,"unit_price_cents":690,"amount_cents":4830}]}];
+  const ANSWERS = {"how much did i spend on milk last month?":{"answer":"You spent $1,064.90 on milk last month.","rows":{"columns":["date","supplier","description","quantity","unit_price","amount"],"rows":[["2026-11-02","Northside Dairy","Full cream milk 2L",42.0,3.1,130.2],["2026-11-02","Northside Dairy","Oat milk 1L",22.0,3.4,74.8],["2026-11-09","Northside Dairy","Full cream milk 2L",36.0,3.1,111.6],["2026-11-09","Northside Dairy","Oat milk 1L",26.0,3.4,88.4],["2026-11-16","Northside Dairy","Full cream milk 2L",40.0,3.1,124.0],["2026-11-16","Northside Dairy","Oat milk 1L",20.0,3.4,68.0],["2026-11-23","Northside Dairy","Full cream milk 2L",44.0,3.55,156.2],["2026-11-23","Northside Dairy","Oat milk 1L",24.0,3.4,81.6],["2026-11-30","Northside Dairy","Full cream milk 2L",38.0,3.55,134.9],["2026-11-30","Northside Dairy","Oat milk 1L",28.0,3.4,95.2]],"more":false}},"which prices went up?":{"answer":"Price rises: 4. They were for Free range eggs 15 dozen, Butter 500g, Full cream milk 2L, House blend beans 1kg.","rows":{"columns":["date","supplier","description","old_price","unit_price"],"rows":[["2026-11-09","Northside Dairy","Butter 500g",6.9,7.25],["2026-11-21","Riverbend Coffee","House blend beans 1kg",27.0,29.5],["2026-11-23","Northside Dairy","Full cream milk 2L",3.1,3.55],["2026-12-03","Harvest Lane Produce","Free range eggs 15 dozen",72.0,76.5]],"more":false}},"who do i spend the most with?":{"answer":"Harvest Lane Produce. You've spent $4,788.50 with them.","rows":{"columns":["date","supplier","number","total"],"rows":[["2026-10-08","Harvest Lane Produce","HL-20518",345.5],["2026-10-15","Harvest Lane Produce","HL-20519",465.0],["2026-10-22","Harvest Lane Produce","HL-20520",372.0],["2026-10-29","Harvest Lane Produce","HL-20521",424.0],["2026-11-05","Harvest Lane Produce","HL-20522",598.5],["2026-11-12","Harvest Lane Produce","HL-20523",345.5],["2026-11-19","Harvest Lane Produce","HL-20524",463.8],["2026-11-26","Harvest Lane Produce","HL-20525",369.6],["2026-12-03","Harvest Lane Produce","HL-20526",433.9],["2026-12-10","Harvest Lane Produce","HL-20527",619.2],["2026-12-17","Harvest Lane Produce","HL-20528",351.5]],"more":false}},"how much was my rent?":{"answer":"I can't tell from your sheet. It only holds your supplier invoices.","rows":null}};
+  const deleted = new Map(), photos = new Map();
+  let lastId = 1000;
+  const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const standIn = () => ({supplier: 'Northside Dairy', number: 'ND-4422', date: today(), gst: null, total: 302.75, line_items: [['Full cream milk 2L', 42, 3.55, 149.1], ['Oat milk 1L', 26, 3.4, 88.4], ['Butter 500g', 9, 7.25, 65.25]]});
+  const fail = (status, detail) => { throw {status, detail}; };
+  const norm = s => (s || '').toLowerCase().split(/\s+/).filter(Boolean).join(' ');
+  const sort = () => invoices.sort((a, b) => (b.date || '9999').localeCompare(a.date || '9999') || b.id - a.id);
+  const check = v => { const sum = v.items.reduce((t, i) => t + (i.amount_cents || 0), 0), t = v.total_cents; v.adds_up = t != null && Math.min(Math.abs(sum - t), Math.abs(sum - t + (v.gst_cents || 0))) <= 5; };
+  const lineAmount = i => i.quantity == null || i.unit_price_cents == null ? null : Math.round(i.quantity * i.unit_price_cents);
+  function parse(field, text) {
+    text = text.trim();
+    if (!text) return null;
+    if (!/_cents|quantity/.test(field)) return text;
+    const n = Number(text.replace(/[$,\s]/g, ''));
+    if (!Number.isFinite(n)) fail(400, `"${text}" isn't a number. The old value is back.`);
+    return field === 'quantity' ? n : Math.round(n * 100);
+  }
+  function ranked(list, blank) {
+    const totals = new Map();
+    for (const [name, cents] of list) { const e = totals.get(norm(name)) || {name: name || blank, cents: 0}; e.cents += cents || 0; totals.set(norm(name), e); }
+    return [...totals.values()].sort((a, b) => b.cents - a.cents);
+  }
+  function analytics() {
+    const last = new Map(), rises = [], old = [...invoices].reverse();
+    for (const v of old) for (const i of v.items) {
+      if (!v.date || !i.description || !(i.unit_price_cents > 0)) continue;
+      const key = norm(v.supplier) + '|' + norm(i.description), before = last.get(key);
+      if (before && before.id === v.id) continue;
+      if (before && i.unit_price_cents > before.cents) rises.push({name: i.description, supplier: v.supplier, date: v.date, old_cents: before.cents, new_cents: i.unit_price_cents});
+      last.set(key, {id: v.id, cents: i.unit_price_cents});
+    }
+    const months = [...new Set(old.filter(v => v.date).map(v => v.date.slice(0, 7)))].sort().map(month => {
+      const mine = old.filter(v => v.date?.startsWith(month));
+      return {month, cents: mine.reduce((t, v) => t + (v.total_cents || 0), 0), suppliers: ranked(mine.map(v => [v.supplier, v.total_cents]), 'No supplier'),
+        items: ranked(mine.flatMap(v => v.items).filter(i => i.description || i.amount_cents != null).map(i => [i.description, i.amount_cents]), 'No description').slice(0, 10), rises: rises.filter(r => r.date.startsWith(month))};
+    });
+    return {months, undated: invoices.filter(v => !v.date).length};
+  }
+  function csv() {
+    const c = x => x == null ? '' : (x / 100).toFixed(2), q = x => `"${String(x ?? '').replaceAll('"', '""')}"`;
+    return '\ufeffDate,Supplier,Invoice number,Item,Quantity,Unit price,Amount,Invoice GST,Invoice total\n' + invoices.flatMap(v => (v.items.length ? v.items : [{}]).map((i, n) => [v.date || '', q(v.supplier), q(v.number), q(i.description), i.quantity ?? '', c(i.unit_price_cents), c(i.amount_cents), n ? '' : c(v.gst_cents), n ? '' : c(v.total_cents)].join(','))).join('\n');
+  }
+  function handle(method, path, body) {
+    const p = path.split('/').slice(2), get = id => invoices.find(v => v.id === +id) || fail(404, 'That invoice was deleted.');
+    if (path === '/api/analytics') return analytics();
+    if (path === '/api/ask') return ANSWERS[norm(JSON.parse(body).question)] || {answer: 'This prototype can only answer the suggested questions.', rows: null};
+    if (path === '/api/invoices' && method === 'GET') return {demo: true, invoices};
+    if (path === '/api/invoices') {
+      const again = body.get('reading'), r = again ? JSON.parse(again) : standIn(), files = body.getAll('photos');
+      if (!again && invoices.some(v => norm(v.supplier) === norm(r.supplier) && norm(v.number) === norm(r.number))) return {added: null, reading: r};
+      const v = {id: ++lastId, supplier: r.supplier, number: r.number, date: r.date, gst_cents: null, total_cents: Math.round(r.total * 100), pages: files.length,
+        items: r.line_items.map(([description, quantity, price, amount]) => ({id: ++lastId, description, quantity, unit_price_cents: Math.round(price * 100), amount_cents: Math.round(amount * 100)}))};
+      check(v); photos.set(v.id, files); invoices.push(v); sort();
+      return {added: v.id};
+    }
+    if (p[0] === 'line-items') {
+      const v = invoices.find(v => v.items.some(i => i.id === +p[1])) || fail(404, 'That line item or its invoice was already deleted.'), i = v.items.find(i => i.id === +p[1]);
+      if (method === 'DELETE') v.items = v.items.filter(x => x !== i);
+      else {
+        const agreed = i.amount_cents == null || i.amount_cents === lineAmount(i);
+        let value = parse(p[2], JSON.parse(body).value);
+        if (p[2] === 'amount_cents' && value == null) value = lineAmount(i) ?? fail(400, 'A line item needs an amount. The old value is back.');
+        i[p[2]] = value;
+        if (/quantity|unit_price/.test(p[2]) && agreed && lineAmount(i) != null) i.amount_cents = lineAmount(i);
+      }
+      check(v); return {ok: true};
+    }
+    if (p[2] === 'restore') { invoices.push(deleted.get(+p[1])); sort(); return {ok: true}; }
+    const v = get(p[1]);
+    if (p[2] === 'line-items') { v.items.push({id: ++lastId, description: null, quantity: null, unit_price_cents: null, amount_cents: null}); check(v); return {added: lastId}; }
+    if (method === 'DELETE') { deleted.set(v.id, v); invoices = invoices.filter(x => x !== v); return {ok: true}; }
+    v[p[2]] = parse(p[2], JSON.parse(body).value); check(v); sort(); return {ok: true};
+  }
+  window.fetch = async (path, {method = 'GET', body} = {}) => {
+    if (body) await new Promise(done => setTimeout(done, body instanceof FormData ? 1500 : path === '/api/ask' ? 900 : 0)); // long enough to see the waiting states
+    try { return Response.json(handle(method, path, body)); } catch (e) { if (!e.status) throw e; return Response.json({detail: e.detail}, {status: e.status}); }
+  };
+  document.querySelector('#csv').addEventListener('click', e => { e.preventDefault(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv()], {type: 'text/csv'})); a.download = 'docket.csv'; a.click(); });
+  document.querySelector('#demo').textContent = 'Prototype. The invoices are made up, and reloading the page resets your changes.';
+  window.onlineDemo = {
+    link: async path => { const [, , , id, , n] = path.split('/'); return URL.createObjectURL(photos.get(+id)[n - 1]); },
+    sample: async () => {
+      const v = standIn(), c = document.createElement('canvas'), p = c.getContext('2d'); c.width = 900; c.height = 1000;
+      const write = (t, x, y, size = 24, w = '', align = 'left') => { p.font = `${w} ${size}px Arial`; p.textAlign = align; p.fillText(t, x, y); };
+      p.fillStyle = '#fff'; p.fillRect(0, 0, 900, 1000); p.fillStyle = '#111';
+      write(v.supplier, 60, 110, 44, 'bold'); write('Invoice ' + v.number, 60, 170); write('Date: ' + v.date.split('-').reverse().join('/'), 60, 208);
+      v.line_items.forEach((i, y) => i.forEach((t, n) => write(n > 1 ? t.toFixed(2) : t, [60, 540, 690, 840][n], 340 + y * 50, 24, '', n ? 'right' : 'left')));
+      write('Total $' + v.total, 840, 540, 32, 'bold', 'right');
+      return new File([await new Promise(done => c.toBlob(done))], 'sample.png', {type: 'image/png'});
+    },
+  };
+})();
+</script>
+<script>
+'use strict';
+const $ = s => document.querySelector(s), $all = s => document.querySelectorAll(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const two = c => (c / 100).toLocaleString('en-AU', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const money = c => (c < 0 ? '-$' : '$') + two(Math.abs(c));
+const dollars = c => (c < 0 ? '-$' : '$') + Math.round(Math.abs(c) / 100).toLocaleString('en-AU');
+const day = d => new Date(d).toLocaleDateString('en-AU', {day: 'numeric', month: 'short', timeZone: 'UTC'});
+const thisMonth = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+const month = m => new Date(m + '-01').toLocaleDateString('en-AU', {month: 'long', timeZone: 'UTC', ...(m.slice(0, 4) !== thisMonth().slice(0, 4) && {year: 'numeric'})});
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+async function api(path, options) {
+  let r;
+  try { r = await fetch(path, options); } catch { throw Error("Can't reach Docket. Check that it's still running on the laptop."); }
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw Error(typeof body.detail === 'string' ? body.detail : 'Something went wrong. Nothing was saved.');
+  return body;
+}
+let toastTimer;
+function say(text) {
+  $('#toast').textContent = text; $('#toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 6000);
+}
+
+// ---------- the sheet ----------
+let invoices = [], lastText = '', loads = 0, fresh = null;
+let blank = null; // the line item just added, until its row is painted and gets the cursor
+// Values go in through .value and .textContent, so text from an invoice never runs as page code.
+const FIELDS = {supplier: 'Supplier', number: 'Invoice number', date: 'Date', gst_cents: 'GST', total_cents: 'Total', description: 'Item', quantity: 'Quantity', unit_price_cents: 'Unit price', amount_cents: 'Amount'};
+const cell = (f, cls = '') => {
+  const number = /_cents|quantity/.test(f), about = `data-f="${f}" class="cell ${number ? 'num' : ''} ${cls}" aria-label="${FIELDS[f]}"`;
+  return f === 'description' ? `<textarea rows="1" maxlength="300" ${about}></textarea>`
+    : `<input ${about} maxlength="300" ${f === 'date' ? 'type="date"' : ''} ${number ? 'inputmode="decimal"' : ''} placeholder="${{supplier: 'No supplier', number: 'No number', gst_cents: 'none', total_cents: 'No total'}[f] || ''}" autocomplete="off">`;
+};
+function shown(f, v) {
+  if (v == null) return '';
+  if (f === 'gst_cents' || f === 'total_cents') return money(v);
+  return f.endsWith('_cents') ? two(v) : String(v);
+}
+function build(v) {
+  const t = document.createElement('tbody'); t.id = 'inv' + v.id;
+  t.innerHTML = `<tr class="inv" data-path="invoices/${v.id}"><td colspan="5"><div class="head">${cell('supplier')}${cell('total_cents')}</div>
+    <div class="facts">${cell('date')}${cell('number')}<span class="gst">GST${cell('gst_cents')}</span><span class="acts"><button class="link" data-act="addItem" data-id="${v.id}">Add line item</button><button class="link" data-act="photos" data-id="${v.id}">Photos</button><button class="link danger" data-act="remove" data-id="${v.id}">Delete</button></span></div>
+    <div class="warn" role="status" hidden></div></td></tr>`;
+  return t;
+}
+const itemRow = i => `<tr data-path="line-items/${i.id}"><td>${cell('description')}</td><td>${cell('quantity')}</td><td>${cell('unit_price_cents')}</td><td>${cell('amount_cents')}</td><td class="x"><button class="danger" data-act="removeItem" data-id="${i.id}">&times;</button></td></tr>`;
+// Rows are changed one at a time, so that a line item added or deleted elsewhere leaves the one being typed in alone.
+function matchRows(t, v) {
+  const paths = v.items.map(i => 'line-items/' + i.id);
+  [...t.rows].slice(1).filter(r => !paths.includes(r.dataset.path)).forEach(r => {
+    if (r.contains(document.activeElement)) t.querySelector('[data-act=addItem]').focus({preventScroll: true});
+    r.remove();
+  });
+  v.items.forEach((i, n) => { if (t.rows[n + 1]?.dataset.path !== paths[n]) t.rows[n].insertAdjacentHTML('afterend', itemRow(i)); });
+}
+function warning(v) {
+  if (v.adds_up) return '';
+  if (v.total_cents == null) return 'This invoice has no total. Check the paper and add it.';
+  const items = v.items.reduce((t, i) => t + (i.amount_cents || 0), 0);
+  return `Numbers don't add up. Line items come to ${money(items)}${v.gst_cents ? `, or ${money(items + v.gst_cents)} with GST` : ''}. The invoice says ${money(v.total_cents)}.`;
+}
+let saving = Promise.resolve(); // settles when every edit so far has been saved or refused
+let typed = null; // the box the owner has typed in and not left yet
+// A new value puts the cursor at its end, so typing would join it. Leave the box as Tab does: all of an input selected.
+function put(c, text) {
+  c.value = text;
+  if (c === document.activeElement) c.matches('textarea') ? c.setSelectionRange(0, 0) : c.select();
+}
+function fill(t, v) {
+  [v, ...v.items].forEach((record, n) => t.rows[n].querySelectorAll('.cell').forEach(c => {
+    const text = shown(c.dataset.f, record[c.dataset.f]);
+    if (c !== typed && c.value !== text) put(c, text);
+    c.defaultValue = text;
+  }));
+  v.items.forEach((i, n) => t.rows[n + 1].querySelector('.x button').setAttribute('aria-label', `Delete line item ${i.description || 'No description'}`));
+  const w = t.querySelector('.warn'), text = warning(v);
+  if (w.textContent !== text) w.textContent = text;
+  w.hidden = !text;
+  t.classList.toggle('fresh', v.id === fresh);
+}
+function paintSheet() {
+  const table = $('#sheet table'), ids = new Set(invoices.map(v => 'inv' + v.id));
+  table.querySelectorAll('tbody').forEach(t => { if (!ids.has(t.id)) t.remove(); });
+  let place = table.tHead;
+  for (const v of invoices) {
+    let t = document.getElementById('inv' + v.id);
+    if (!t) t = build(v);
+    matchRows(t, v);
+    // Moving an element drops its focus, so move the others around the one being edited.
+    if (t.contains(document.activeElement)) while (place.nextElementSibling !== t) table.append(place.nextElementSibling);
+    else if (place.nextElementSibling !== t) place.after(t);
+    fill(t, v); place = t;
+  }
+  table.hidden = !invoices.length; grow();
+  const added = blank && $(`[data-path="line-items/${blank}"] .cell`);
+  if (added) { blank = null; if (!document.activeElement.matches('.cell')) added.focus(); }
+  $('#sheet .empty').hidden = !!invoices.length;
+  $('#sheet .empty').textContent = 'No invoices yet. Tap New invoice to photograph your first one.';
+}
+// Browsers without field-sizing need help to show a long item name in full.
+function grow() {
+  if (!CSS.supports('field-sizing', 'content') && !$('#sheet').hidden) $all('#sheet textarea').forEach(t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; });
+}
+let forced = 0; // loads that follow the owner's own change, which the 3 second refresh must not overtake
+async function load(force) {
+  if (!force && forced) return;
+  if (force) forced++;
+  try { await refresh(force); } finally { if (force) forced--; }
+}
+async function refresh(force) {
+  const mine = ++loads, sheet = await api('/api/invoices'), text = JSON.stringify(sheet);
+  if (mine !== loads || (text === lastText && !force)) return; // a newer load is on its way, or nothing changed
+  const months = await api('/api/analytics');
+  if (mine !== loads) return;
+  lastText = text; invoices = sheet.invoices; analytics = months;
+  $('#demo').hidden = !sheet.demo;
+  paintSheet(); paintAnalytics();
+}
+// shortcut: every open page asks for the whole sheet every 3 seconds, send only changes if the sheet passes a few thousand rows
+let offline = false;
+async function poll() {
+  if (!document.hidden) {
+    try { await load(); offline = false; } catch (e) { if (!offline) say(e.message); offline = true; }
+  }
+  setTimeout(poll, 3000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load().catch(() => {}); });
+
+async function commit(c) {
+  if (c === typed) typed = null;
+  const old = c.defaultValue, value = c.value;
+  if (value === old && !c.validity.badInput) return;
+  if (c.validity.badInput) { put(c, old); return say("That isn't a valid date. The old value is back."); }
+  c.defaultValue = value; loads++; // a load already on its way would bring the old value back
+  const save = api(`/api/${c.closest('tr').dataset.path}/${c.dataset.f}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({value})});
+  saving = Promise.allSettled([saving, save]).then(() => {});
+  try {
+    await save;
+  } catch (e) {
+    if (c !== typed && c.value === value) put(c, old);
+    c.defaultValue = old;
+    return say(e.message);
+  }
+  load(true).catch(e => say(e.message));
+}
+$('#sheet').addEventListener('input', e => { typed = e.target; });
+$('#sheet').addEventListener('focusout', e => { if (e.target.matches('.cell')) commit(e.target); });
+$('#sheet').addEventListener('keydown', e => {
+  if (!e.target.matches('.cell')) return;
+  if (e.key === 'Enter') { e.preventDefault(); commit(e.target); }
+  if (e.key === 'Escape') { typed = null; put(e.target, e.target.defaultValue); }
+});
+
+// ---------- new invoice ----------
+const online = window.onlineDemo; // set by online/boot.js in the online demo, missing on the laptop
+let pages = [], reading = false, problem = '', duplicate = null;
+function paintCapture() {
+  const d = $('#capture'), full = pages.length >= 5;
+  if (duplicate) {
+    const v = duplicate;
+    d.innerHTML = `<h2 id="capture-title">You already have this one</h2><p>${esc([v.supplier || 'No supplier', v.number, v.date && day(v.date), v.total != null && money(Math.round(v.total * 100))].filter(Boolean).join(', '))}. It hasn't been added.</p>
+      ${problem ? `<p id="error" role="alert">${esc(problem)}</p>` : ''}
+      <div class="row"><button class="pri" data-act="close" ${reading ? 'disabled' : ''} autofocus>Leave it out</button><button class="sec" data-act="anyway" ${reading ? 'disabled' : ''}>Add anyway</button></div>`;
+    return;
+  }
+  d.innerHTML = `<h2 id="capture-title">New invoice</h2>
+    ${reading ? '<p class="row" style="flex-wrap:nowrap" role="status"><span class="spin"></span>Reading the invoice. This can take a minute.</p>' : `<p class="soft">${pages.length ? `${plural(pages.length, 'page')} of up to 5.` : 'Photograph each page of one invoice, then tap Done.'}</p>`}
+    ${problem ? `<p id="error" role="alert">${esc(problem)}</p>` : ''}
+    <div class="thumbs">${pages.map((p, n) => `<div><img src="${p.url}" alt="Page ${n + 1}">${reading ? `Page ${n + 1}` : `<button class="link danger" data-act="drop" data-id="${n}" aria-label="Remove page ${n + 1}">Remove</button>`}</div>`).join('')}</div>
+    ${reading ? '' : `${full ? '' : `<div class="row" style="margin-bottom:14px"><label class="button sec">Take photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label><label class="button sec">Choose photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple></label>${online && !pages.length ? '<button class="sec" data-act="sample">Use a sample photo</button>' : ''}</div>`}
+    <div class="row"><button class="pri" data-act="done" ${pages.length ? '' : 'disabled'}>Done</button><button class="sec" data-act="close">Cancel</button></div>`}`;
+}
+function clearCapture() { pages.forEach(p => URL.revokeObjectURL(p.url)); pages = []; duplicate = null; problem = ''; }
+$('#new').addEventListener('click', () => { if (!reading) clearCapture(); $('#toast').hidden = true; paintCapture(); $('#capture').showModal(); });
+$('#capture').addEventListener('cancel', e => { if (reading) e.preventDefault(); });
+$('#capture').addEventListener('close', () => { if (!reading) clearCapture(); });
+$('#capture').addEventListener('change', e => {
+  const files = [...e.target.files], room = 5 - pages.length;
+  problem = files.length > room ? `An invoice takes up to 5 pages, so ${plural(files.length - room, 'photo')} didn't fit.` : '';
+  pages.push(...files.slice(0, room).map(file => ({file, url: URL.createObjectURL(file)})));
+  paintCapture();
+});
+async function send(again) {
+  if (reading || !pages.length) return;
+  const form = new FormData();
+  pages.forEach(p => form.append('photos', p.file));
+  if (again) form.append('reading', JSON.stringify(again));
+  reading = true; problem = ''; paintCapture();
+  let result;
+  try { result = await api('/api/invoices', {method: 'POST', body: form}); } catch (e) { problem = e.message; }
+  reading = false;
+  if (!result || !result.added) {
+    if (result) duplicate = result.reading;
+    paintCapture();
+    if (!$('#capture').open) $('#capture').showModal();
+    return;
+  }
+  $('#capture').close(); clearCapture();
+  fresh = result.added; setUndo(null); show('sheet');
+  try { await load(true); } catch (e) { return say(e.message); }
+  $('main').scrollTop = 0;
+  const v = invoices.find(x => x.id === fresh);
+  document.getElementById('inv' + fresh)?.scrollIntoView({block: 'center'});
+  if (!v) say('Invoice added.');
+  else say(`Added ${plural(v.items.length, 'line item')} from ${v.supplier || 'an unnamed supplier'}${v.total_cents == null ? '' : `, ${money(v.total_cents)}`}.${v.adds_up ? '' : " The numbers don't add up, so check them."}`);
+}
+
+// ---------- photos and deleting ----------
+function dialog(html) { $('#dlg').innerHTML = html; $('#dlg').setAttribute('aria-label', $('#dlg h2').textContent); if (!$('#dlg').open) $('#dlg').showModal(); }
+const find = id => invoices.find(v => v.id === +id);
+const title = v => esc([v.supplier || 'No supplier', v.date && day(v.date), v.total_cents != null && money(v.total_cents)].filter(Boolean).join(', '));
+function setUndo(v) {
+  $('#toast').hidden = true;
+  $('#undo').hidden = !v;
+  $('#undo').innerHTML = v ? `<span>Deleted ${title(v)}.</span><span><button data-act="restore" data-id="${v.id}">Undo</button><button data-act="dismiss" aria-label="Dismiss">Close</button></span>` : '';
+}
+// A double tap counts once. Its second tap can come after the work is done, so the button waits 400 ms at least.
+async function once(b, work) {
+  if (b.busy) return;
+  b.busy = true;
+  const pause = new Promise(done => setTimeout(done, 400));
+  try { await work(); } finally { pause.then(() => { b.busy = false; }); }
+}
+const ACT = {
+  close: (_, b) => b.closest('dialog').close(),
+  drop: id => { URL.revokeObjectURL(pages[id].url); pages.splice(id, 1); problem = ''; paintCapture(); },
+  done: () => send(), anyway: () => send(duplicate),
+  sample: (_, b) => once(b, async () => {
+    const file = await online.sample();
+    if (reading || pages.length) return;
+    pages = [{file, url: URL.createObjectURL(file)}]; await send();
+  }),
+  photos: async id => {
+    const v = find(id), paths = Array.from({length: v.pages}, (_, n) => `/api/invoices/${v.id}/photos/${n + 1}`);
+    const links = online ? await Promise.all(paths.map(online.link)) : paths;
+    dialog(`<div class="row between"><h2>${title(v)}</h2><button class="link" data-act="close">Close</button></div>` + (v.pages
+      ? links.map((link, n) => `<a href="${link}" target="_blank"><img class="photo" src="${link}" alt="Page ${n + 1} of ${v.pages}"></a>`).join('')
+      : '<p>This invoice has no photos.</p>'));
+  },
+  remove: id => {
+    const v = find(id);
+    dialog(`<h2>Delete this invoice?</h2><p>${title(v)}. It leaves the sheet, analytics and answers. You can bring it back with Undo.</p>
+      <div class="row"><button class="pri red" data-act="confirm" data-id="${v.id}">Delete invoice</button><button class="sec" data-act="close">Keep it</button></div>`);
+  },
+  confirm: async id => { const v = find(id); $('#dlg').close(); await api('/api/invoices/' + id, {method: 'DELETE'}); setUndo(v); await load(true); },
+  addItem: (id, b) => once(b, async () => { blank = (await api(`/api/invoices/${id}/line-items`, {method: 'POST'})).added; await load(true); }),
+  removeItem: async (id, b) => {
+    const add = b.closest('tbody').querySelector('[data-act=addItem]');
+    await saving; // Docket works out the amount when a quantity or price is saved, so ask it for the current one
+    const item = (await api('/api/invoices')).invoices.flatMap(v => v.items).find(i => i.id === +id);
+    if (!item) { say('That line item or its invoice was already deleted.'); return load(true); }
+    dialog(`<h2>Delete this line item?</h2><p>${esc(item.description || 'No description')}, ${item.amount_cents == null ? 'no amount' : `amount ${two(item.amount_cents)}`}. You can't undo this.</p>
+      <div class="row"><button class="pri red" data-act="confirmItem" data-id="${id}">Delete line item</button><button class="sec" data-act="close">Keep it</button></div>`);
+    // The dialog gives focus back to this button, unless the row went while it was open.
+    $('#dlg').addEventListener('close', () => { if (!b.isConnected) (add.isConnected ? add : $('#new')).focus({preventScroll: true}); }, {once: true});
+  },
+  confirmItem: async id => { $('#dlg').close(); await api('/api/line-items/' + id, {method: 'DELETE'}); await load(true); },
+  restore: async id => { await api(`/api/invoices/${id}/restore`, {method: 'POST'}); setUndo(null); fresh = +id; await load(true); say('The invoice is back.'); },
+  dismiss: () => setUndo(null),
+  month: id => { picked = id; paintAnalytics(); $(`.months [data-id="${id}"]`).focus(); },
+  question: id => ask(id),
+};
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'), t = e.target.closest('[data-tab]');
+  if (t) show(t.dataset.tab);
+  if (b) try { await ACT[b.dataset.act](b.dataset.id, b); } catch (error) { say(error.message); }
+});
+function show(tab) {
+  $all('main>section').forEach(s => { s.hidden = s.id !== tab; });
+  $all('[data-tab]').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $('#csv').hidden = tab !== 'sheet'; grow();
+  const main = $('main'); main.scrollTop = tab === 'ask' ? main.scrollHeight : 0;
+  if (tab === 'analytics') { const m = $('.months'); if (m) m.scrollLeft = m.scrollWidth; }
+}
+
+// ---------- analytics ----------
+let analytics = null, picked = null;
+const bars = (list, max = Math.max(...list.map(x => x.cents), 1)) => list.map(x => `<div class="line"><div class="row between"><span>${esc(x.name)}</span><b>${dollars(x.cents)}</b></div><div class="b" style="width:${Math.max(x.cents, 0) / max * 100}%"></div></div>`).join('') || '<p class="soft">Nothing.</p>';
+function paintAnalytics() {
+  const {months, undated} = analytics, box = $('#analytics');
+  const missing = undated ? `<p class="warn">${plural(undated, 'invoice')} without a date ${undated === 1 ? "isn't" : "aren't"} counted here. Add the date in the sheet.</p>` : '';
+  if (!months.length) { box.innerHTML = `<p class="empty">Add an invoice to see where your money goes.</p>${missing}`; return; }
+  const m = months.find(x => x.month === picked) || months.at(-1), max = Math.max(...months.map(x => x.cents), 1);
+  const left = $('.months')?.scrollLeft, open = $('#analytics details')?.open, biggest = m.items[0]?.cents || 1;
+  const soFar = m.month >= thisMonth(), before = months[months.indexOf(m) - 1], change = before && (Math.round(m.cents / 100) - Math.round(before.cents / 100)) * 100; // from the rounded figures on the page, so they agree
+  // A month that isn't over can't be fairly called more or less than a whole one.
+  const compared = !before ? 'Your first month in Docket.' : soFar ? `All of ${month(before.month)} came to ${dollars(before.cents)}.` : change ? `${dollars(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than ${month(before.month)}.` : `The same as ${month(before.month)}.`;
+  box.innerHTML = `<div class="page two"><div class="lead"><p class="soft">Spent in ${month(m.month)}${soFar ? ' so far' : ''}</p><p class="big">${dollars(m.cents)}</p><p class="soft">${compared}</p>${missing}
+    <div class="months">${months.map(x => `<button data-act="month" data-id="${x.month}" aria-pressed="${x === m}"><b>${dollars(x.cents)}</b><i style="height:${Math.max(x.cents, 0) / max * 56}%"></i><span>${month(x.month)}</span><span class="soft small">${x.month >= thisMonth() ? 'so far' : '&nbsp;'}</span></button>`).join('')}</div><p class="soft small tip">Tap a month to see where the money went.</p></div>
+    <div><section class="card"><h2>Who you paid in ${month(m.month)}</h2>${bars(m.suppliers)}</section>
+    <section class="card"><h2>What you spent most on</h2>${bars(m.items.slice(0, 5), biggest)}${m.items.length > 5 ? `<details ${open ? 'open' : ''}><summary>Show the top 10</summary>${bars(m.items.slice(5), biggest)}</details>` : ''}</section>
+    <section class="card"><h2>What got dearer in ${month(m.month)}</h2>${m.rises.map(r => `<div class="up"><div>${esc(r.name)}<div class="soft small">${esc(r.supplier || 'No supplier')}, ${day(r.date)}</div></div><b>${money(r.old_cents)} to ${money(r.new_cents)}</b></div>`).join('') || `<p class="soft">${months.length > 1 ? 'Nothing.' : 'Nothing yet. Docket compares each price with the invoice before it.'}</p>`}</section></div></div>`;
+  $('.months').scrollLeft = left ?? 1e6;
+}
+
+// ---------- ask ----------
+let thinking = false;
+$('.chips').innerHTML = ['How much did I spend on milk last month?', 'Which prices went up?', 'Who do I spend the most with?', 'How much was my rent?'].map(q => `<button data-act="question" data-id="${q}">${q}</button>`).join('');
+function bubble(cls, html) {
+  const m = document.createElement('div'); m.className = 'msg ' + cls; m.innerHTML = html;
+  $('.thread').append(m); if (!$('#ask').hidden) $('main').scrollTop = $('main').scrollHeight;
+  return m;
+}
+const heading = c => esc(c.replaceAll('_', ' ').replace(/^./, x => x.toUpperCase()));
+const answerCell = (c, v) => v == null ? '' : typeof v === 'number' && /price|amount|total|gst|spen[dt]|cost/i.test(c) ? money(Math.round(v * 100)) : esc(v);
+const behind = r => r && r.rows.length ? `<details><summary>${r.more ? `Show the first ${r.rows.length} rows behind this` : `Show the ${plural(r.rows.length, 'row')} behind this`}</summary><div class="behind" tabindex="0"><table><tr>${r.columns.map(c => `<th>${heading(c)}</th>`).join('')}</tr>${r.rows.map(row => `<tr>${row.map((v, n) => `<td class="${typeof v === 'number' ? 'num' : ''}">${answerCell(r.columns[n], v)}</td>`).join('')}</tr>`).join('')}</table></div></details>` : '';
+async function ask(question) {
+  if (thinking || !question) return;
+  thinking = true; $('#ask form button').disabled = true;
+  bubble('me', esc(question));
+  const dots = bubble('dots', '<i></i><i></i><i></i>'); dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', 'Docket is working it out');
+  let html;
+  try { const a = await api('/api/ask', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({question})}); html = esc(a.answer) + behind(a.rows); }
+  catch (e) { html = esc(e.message); }
+  dots.remove(); bubble('', html);
+  thinking = false; $('#ask form button').disabled = false;
+}
+$('#ask form').addEventListener('submit', e => { e.preventDefault(); const q = $('#ask input'), text = q.value.trim(); if (thinking || !text) return; q.value = ''; ask(text); });
+
+poll();
+</script>
+</body>
+</html>
