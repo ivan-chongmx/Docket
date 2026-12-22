@@ -428,6 +428,25 @@ def test_an_amount_the_owner_typed_is_left_alone(web, model):
     assert sheet(web)[0]["items"][1]["amount_cents"] == 900
 
 
+def test_a_cleared_amount_is_worked_out_again(web, model):
+    add(web, model, items=[line("Discounted", 2, 5, 9)])
+    item = sheet(web)[0]["items"][0]["id"]
+    assert edit(web, f"line-items/{item}/amount_cents", " ").status_code == 200
+    [saved] = sheet(web)
+    assert saved["items"][0]["amount_cents"] == 1000
+
+
+@pytest.mark.parametrize("missing", ["quantity", "unit_price_cents"])
+def test_an_amount_that_cannot_be_worked_out_cannot_be_cleared(web, model, missing):
+    add(web, model)
+    item = sheet(web)[0]["items"][0]["id"]
+    edit(web, f"line-items/{item}/{missing}", "")
+    before = sheet(web)
+    response = edit(web, f"line-items/{item}/amount_cents", "")
+    assert response.status_code == 400 and "old value is back" in response.json()["detail"]
+    assert sheet(web) == before
+
+
 def test_a_line_item_with_only_an_amount_still_counts_as_spend(web, model):
     new = add_item(web, add(web, model)).json()["added"]
     edit(web, f"line-items/{new}/amount_cents", "4")

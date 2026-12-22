@@ -137,6 +137,10 @@ def edit_line_item(item_id: int, field: ItemField, edit: Edit):
         old = conn.execute("SELECT * FROM line_items WHERE id = ?", (item_id,)).fetchone()
         if not old:
             raise HTTPException(404, ITEM_GONE)
+        if field == "amount_cents" and value is None:
+            value = db.line_amount(old["quantity"], old["unit_price_cents"])
+            if value is None:
+                raise HTTPException(400, "A line item needs an amount. The old value is back.")
         conn.execute(f"UPDATE stored_line_item SET {field} = ? WHERE id = ?", (value, item_id))
         if field in ("quantity", "unit_price_cents"):
             agreed = db.line_amount(old["quantity"], old["unit_price_cents"])
