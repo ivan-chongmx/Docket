@@ -289,6 +289,7 @@ $('#sheet').addEventListener('keydown', e => {
 });
 
 // ---------- new invoice ----------
+const online = window.onlineDemo; // set by online/boot.js in the online demo, missing on the laptop
 let pages = [], reading = false, problem = '', duplicate = null;
 function paintCapture() {
   const d = $('#capture'), full = pages.length >= 5;
@@ -303,7 +304,7 @@ function paintCapture() {
     ${reading ? '<p class="row" style="flex-wrap:nowrap" role="status"><span class="spin"></span>Reading the invoice. This can take a minute.</p>' : `<p class="soft">${pages.length ? `${plural(pages.length, 'page')} of up to 5.` : 'Photograph each page of one invoice, then tap Done.'}</p>`}
     ${problem ? `<p id="error" role="alert">${esc(problem)}</p>` : ''}
     <div class="thumbs">${pages.map((p, n) => `<div><img src="${p.url}" alt="Page ${n + 1}">${reading ? `Page ${n + 1}` : `<button class="link danger" data-act="drop" data-id="${n}" aria-label="Remove page ${n + 1}">Remove</button>`}</div>`).join('')}</div>
-    ${reading ? '' : `${full ? '' : `<div class="row" style="margin-bottom:14px"><label class="button sec">Take photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label><label class="button sec">Choose photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple></label></div>`}
+    ${reading ? '' : `${full ? '' : `<div class="row" style="margin-bottom:14px"><label class="button sec">Take photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label><label class="button sec">Choose photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple></label>${online && !pages.length ? '<button class="sec" data-act="sample">Use a sample photo</button>' : ''}</div>`}
     <div class="row"><button class="pri" data-act="done" ${pages.length ? '' : 'disabled'}>Done</button><button class="sec" data-act="close">Cancel</button></div>`}`;
 }
 function clearCapture() { pages.forEach(p => URL.revokeObjectURL(p.url)); pages = []; duplicate = null; problem = ''; }
@@ -354,10 +355,16 @@ const ACT = {
   close: (_, b) => b.closest('dialog').close(),
   drop: id => { URL.revokeObjectURL(pages[id].url); pages.splice(id, 1); problem = ''; paintCapture(); },
   done: () => send(), anyway: () => send(duplicate),
-  photos: id => {
-    const v = find(id);
+  sample: async () => {
+    const file = await online.sample();
+    if (reading || pages.length) return;
+    pages = [{file, url: URL.createObjectURL(file)}]; await send();
+  },
+  photos: async id => {
+    const v = find(id), paths = Array.from({length: v.pages}, (_, n) => `/api/invoices/${v.id}/photos/${n + 1}`);
+    const links = online ? await Promise.all(paths.map(online.link)) : paths;
     dialog(`<div class="row between"><h2>${title(v)}</h2><button class="link" data-act="close">Close</button></div>` + (v.pages
-      ? Array.from({length: v.pages}, (_, n) => `<a href="/api/invoices/${v.id}/photos/${n + 1}" target="_blank"><img class="photo" src="/api/invoices/${v.id}/photos/${n + 1}" alt="Page ${n + 1} of ${v.pages}"></a>`).join('')
+      ? links.map((link, n) => `<a href="${link}" target="_blank"><img class="photo" src="${link}" alt="Page ${n + 1} of ${v.pages}"></a>`).join('')
       : '<p>This invoice has no photos.</p>'));
   },
   remove: id => {

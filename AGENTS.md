@@ -9,6 +9,7 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 - Tests: `uv run pytest`. `.github/workflows/tests.yml` runs them on GitHub for every pull request and push to main.
 - Real AI: put `DOCKET_AI_KEY`, `DOCKET_AI_MODEL` and `DOCKET_AI_URL` in `.env`, which git ignores, and add `--env-file .env` after `uv run`. Never open `.env`.
 - Scoring, issue #12: `uv run python -m docket.evaluate sample`, then `run practice` and `score practice` with `--env-file .env`. Use `test` only for the final score. `chart` draws the test scores of the first and last prompts into `docs/`.
+- Online demo: `uv run python online/build.py` writes `online/site/Docket/`, which git ignores. View it with `uv run python -m http.server 8001 --directory online/site`, then http://localhost:8001/Docket/. The subpath matches GitHub Pages. Build again after a change.
 - `DOCKET_DATA` moves the database and photos. The default is `data/`, which git ignores.
 
 ## Key decisions
@@ -29,6 +30,11 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 - Issue #13 stopped after 1 prompt round. Most line misses left were errors in the dataset's answers, such as an address given as the item name.
 - The prompt reads discounts and coupons as negative line items. GST stays a field, not a line.
 - In `review.csv`, `drop` leaves a photo out and `nolines` scores it without its line items, for answers whose lines are wrong but whose total is right.
+- The online demo runs Docket's Python code in the visitor's tab with Pyodide. `online/boot.js` sends every `/api/` request there. `online/start.py` replaces the one call that starts threads, because a tab can't start any.
+- `page.html` serves both versions. `boot.js` sets `window.onlineDemo`, which adds the sample photo button and gives photo links blob addresses. The laptop version has no `onlineDemo`.
+- The sample photo is drawn in the tab from `ai.read_invoice`'s demo reply, so the two always match, including today's date. One tap adds it.
+- `boot.js` fixes the Pyodide version. The FastAPI packages come from PyPI at the versions in `uv.lock`, without checking what they depend on. Pydantic and openai are Pyodide's older versions. After changing `uv.lock` or the Pyodide version, open the demo and use every tab.
+- The demo's notice links to the README's `#results` section. Change `boot.js` if that heading changes.
 - The page has no framework or build step. Invoice text goes in through `.value`, `.textContent` or `esc()`.
 
 ## Known problems
@@ -37,6 +43,7 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 - Gemini's free tier lets Google use and review what is sent. Use only made-up or redacted invoices with it.
 - Photos are sent to the AI at full size. Some services refuse large requests.
 - Every open page asks for the whole sheet every 3 seconds.
+- The online demo needs both jsdelivr and PyPI to be up. The page freezes for a few seconds while it loads, longer on a slow phone.
 - `prototype/` is throwaway.
 
 ## Agent skills
