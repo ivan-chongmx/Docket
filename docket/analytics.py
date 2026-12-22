@@ -41,7 +41,10 @@ def by_month(conn) -> dict:
     months = []
     for month in sorted({v["date"][:7] for v in invoices if v["date"]}):
         mine = [v for v in invoices if (v["date"] or "").startswith(month)]
-        bought = [i for i in items if (i["date"] or "").startswith(month)]
+        bought = [
+            i for i in items
+            if (i["date"] or "").startswith(month) and (i["description"] or i["amount_cents"] is not None)
+        ]  # fmt: skip
         months.append(
             {
                 "month": month,

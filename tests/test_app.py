@@ -89,6 +89,21 @@ def test_load_and_reset_made_up_invoices(web):
     web.delete(f"/api/invoices/{start[0]['id']}")
     send(web)
     demo.main(["reset", "--yes"])
+
+    def without_ids(invoices):
+        return [{**v, "items": [{**i, "id": None} for i in v["items"]]} for v in invoices]
+
+    assert without_ids(sheet(web)) == without_ids(start)
+
+
+def test_a_page_left_open_during_a_reset_cannot_change_a_new_line_item(web):
+    demo.main(["load"])
+    old = [i["id"] for v in sheet(web) for i in v["items"]]
+    demo.main(["reset", "--yes"])
+    start = sheet(web)
+    assert not set(old) & {i["id"] for v in start for i in v["items"]}
+    assert web.patch(f"/api/line-items/{old[0]}/quantity", json={"value": "999"}).status_code == 404
+    assert web.delete(f"/api/line-items/{old[1]}").status_code == 404
     assert sheet(web) == start
 
 
@@ -376,6 +391,120 @@ def test_deleted_invoice_leaves_everything_and_undo_brings_it_back(web, model, t
 def test_deleted_invoice_is_not_a_duplicate(web, model):
     web.delete(f"/api/invoices/{add(web, model)}")
     assert add(web, model)
+
+
+# ---------- adding and deleting line items ----------
+
+
+def add_item(web, invoice_id):
+    return web.post(f"/api/invoices/{invoice_id}/line-items")
+
+
+def test_a_missing_line_item_is_added_and_filled_in(web, model):
+    v = add(web, model, total=38.5)
+    new = add_item(web, v).json()["added"]
+    [saved] = sheet(web)
+    assert saved["adds_up"] is False
+    assert [i["id"] for i in saved["items"]][1:] == [new]
+    fields = ("description", "quantity", "unit_price_cents", "amount_cents")
+    assert [saved["items"][1][f] for f in fields] == [None] * 4
+    assert [i["name"] for i in web.get("/api/analytics").json()["months"][0]["items"]] == ["Milk 2L"]
+
+    edit(web, f"line-items/{new}/description", "Butter")
+    edit(web, f"line-items/{new}/quantity", "3")
+    assert sheet(web)[0]["items"][1]["amount_cents"] is None
+    edit(web, f"line-items/{new}/unit_price_cents", "2.50")
+    [saved] = sheet(web)
+    assert saved["items"][1]["amount_cents"] == 750 and saved["adds_up"] is True
+    assert [(r["Item"], r["Amount"]) for r in csv_rows(web)] == [("Milk 2L", "31.00"), ("Butter", "7.50")]
+    items = web.get("/api/analytics").json()["months"][0]["items"]
+    assert [(i["name"], i["cents"]) for i in items] == [("Milk 2L", 3100), ("Butter", 750)]
+
+
+def test_an_amount_the_owner_typed_is_left_alone(web, model):
+    new = add_item(web, add(web, model)).json()["added"]
+    for field, typed in [("amount_cents", "9"), ("quantity", "2"), ("unit_price_cents", "5"), ("quantity", "3")]:
+        edit(web, f"line-items/{new}/{field}", typed)
+    assert sheet(web)[0]["items"][1]["amount_cents"] == 900
+
+
+def test_a_cleared_amount_is_worked_out_again(web, model):
+    add(web, model, items=[line("Discounted", 2, 5, 9)])
+    item = sheet(web)[0]["items"][0]["id"]
+    assert edit(web, f"line-items/{item}/amount_cents", " ").status_code == 200
+    [saved] = sheet(web)
+    assert saved["items"][0]["amount_cents"] == 1000
+
+
+@pytest.mark.parametrize("missing", ["quantity", "unit_price_cents"])
+def test_an_amount_that_cannot_be_worked_out_cannot_be_cleared(web, model, missing):
+    add(web, model)
+    item = sheet(web)[0]["items"][0]["id"]
+    edit(web, f"line-items/{item}/{missing}", "")
+    before = sheet(web)
+    response = edit(web, f"line-items/{item}/amount_cents", "")
+    assert response.status_code == 400 and "old value is back" in response.json()["detail"]
+    assert sheet(web) == before
+
+
+def test_a_line_item_with_only_an_amount_still_counts_as_spend(web, model):
+    new = add_item(web, add(web, model)).json()["added"]
+    edit(web, f"line-items/{new}/amount_cents", "4")
+    items = web.get("/api/analytics").json()["months"][0]["items"]
+    assert [(i["name"], i["cents"]) for i in items] == [("Milk 2L", 3100), ("No description", 400)]
+
+
+def test_an_invoice_holds_up_to_300_line_items(web, model):
+    v = add(web, model, items=[line("Milk", 1, 1, 1)] * 299)
+    assert add_item(web, v).status_code == 200
+    refused = add_item(web, v)
+    assert refused.status_code == 400 and "300" in refused.json()["detail"]
+    assert len(sheet(web)[0]["items"]) == 300
+
+
+def test_warning_clears_once_a_made_up_line_item_is_deleted(web, model):
+    add(web, model, items=[line("Milk 2L", 10, 3.1, 31), line("Made up", 1, 5, 5)])
+    [saved] = sheet(web)
+    assert saved["adds_up"] is False
+    assert web.delete(f"/api/line-items/{saved['items'][1]['id']}").status_code == 200
+    [saved] = sheet(web)
+    assert [i["description"] for i in saved["items"]] == ["Milk 2L"] and saved["adds_up"] is True
+    assert [r["Item"] for r in csv_rows(web)] == ["Milk 2L"]
+    assert [i["name"] for i in web.get("/api/analytics").json()["months"][0]["items"]] == ["Milk 2L"]
+
+
+def test_an_invoice_can_lose_its_last_line_item_and_gain_a_new_one(web, model):
+    v = add(web, model)
+    old = sheet(web)[0]["items"][0]["id"]
+    web.delete(f"/api/line-items/{old}")
+    [saved] = sheet(web)
+    assert saved["items"] == [] and saved["adds_up"] is False
+    new = add_item(web, v).json()["added"]
+    edit(web, f"line-items/{new}/amount_cents", "31")
+    assert sheet(web)[0]["adds_up"] is True
+
+
+def test_a_deleted_line_item_never_stands_for_a_newer_one(web, model):
+    v = add(web, model)
+    old = sheet(web)[0]["items"][0]["id"]
+    web.delete(f"/api/line-items/{old}")
+    add_item(web, v)
+    add(web, model, number="A2")
+    before = sheet(web)
+    # Another device still shows the old line item.
+    for late in (web.delete(f"/api/line-items/{old}"), edit(web, f"line-items/{old}/quantity", "9")):
+        assert late.status_code == 404 and "already deleted" in late.json()["detail"]
+    assert sheet(web) == before
+
+
+def test_line_items_of_a_deleted_invoice_cannot_change(web, model):
+    v = add(web, model)
+    before = sheet(web)
+    web.delete(f"/api/invoices/{v}")
+    for refused in (add_item(web, v), web.delete(f"/api/line-items/{before[0]['items'][0]['id']}")):
+        assert refused.status_code == 404 and "deleted" in refused.json()["detail"]
+    web.post(f"/api/invoices/{v}/restore")
+    assert sheet(web) == before
 
 
 # ---------- CSV ----------

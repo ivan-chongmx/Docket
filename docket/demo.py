@@ -81,7 +81,8 @@ def main(args: list[str]) -> str:
         if input("Type yes to go ahead: ").strip().lower() != "yes":
             return "Nothing was changed."
     with db.connect() as conn:
-        conn.execute("DELETE FROM stored_line_item")
+        for (item_id,) in conn.execute("SELECT id FROM stored_line_item").fetchall():
+            db.delete_line_item(conn, item_id)  # keeps each id from being used again
         conn.execute("DELETE FROM stored_invoice")
         count = load(conn)
     shutil.rmtree(db.data_dir() / "photos", ignore_errors=True)

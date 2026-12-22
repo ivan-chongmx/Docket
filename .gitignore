@@ -4,3 +4,5 @@ __pycache__/
 .pytest_cache/
 # The sheet and the invoice photos
 data/
+# The built online demo
+online/site/

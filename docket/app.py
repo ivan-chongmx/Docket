@@ -100,6 +100,7 @@ class Edit(BaseModel):
 
 InvoiceField = Literal["supplier", "number", "date", "gst_cents", "total_cents"]
 ItemField = Literal["description", "quantity", "unit_price_cents", "amount_cents"]
+ITEM_GONE = "That line item or its invoice was already deleted."
 
 
 def parse(field: str, text: str):
@@ -135,19 +136,49 @@ def edit_line_item(item_id: int, field: ItemField, edit: Edit):
     with db.connect() as conn:
         old = conn.execute("SELECT * FROM line_items WHERE id = ?", (item_id,)).fetchone()
         if not old:
-            raise HTTPException(404, "That invoice was deleted.")
+            raise HTTPException(404, ITEM_GONE)
+        if field == "amount_cents" and value is None:
+            value = db.line_amount(old["quantity"], old["unit_price_cents"])
+            if value is None:
+                raise HTTPException(400, "A line item needs an amount. The old value is back.")
         conn.execute(f"UPDATE stored_line_item SET {field} = ? WHERE id = ?", (value, item_id))
         if field in ("quantity", "unit_price_cents"):
             agreed = db.line_amount(old["quantity"], old["unit_price_cents"])
             new = {**dict(old), field: value}
             amount = db.line_amount(new["quantity"], new["unit_price_cents"])
-            if amount is not None and agreed is not None and agreed == old["amount_cents"]:
+            if amount is not None and old["amount_cents"] in (None, agreed):
                 conn.execute("UPDATE stored_line_item SET amount_cents = ? WHERE id = ?", (amount, item_id))
         db.check_sums(conn, old["invoice_id"])
     return {"ok": True}
 
 
+@app.post("/api/invoices/{invoice_id}/line-items")
+def add_line_item(invoice_id: int):
+    """Add a blank line item. The owner fills it in with edit_line_item."""
+    with db.connect() as conn:
+        if not conn.execute("SELECT 1 FROM invoices WHERE id = ?", (invoice_id,)).fetchone():
+            raise HTTPException(404, "That invoice was deleted.")
+        count = conn.execute("SELECT count(*) FROM line_items WHERE invoice_id = ?", (invoice_id,)).fetchone()[0]
+        if count >= db.MAX_LINE_ITEMS:
+            raise HTTPException(400, f"An invoice holds up to {db.MAX_LINE_ITEMS} line items.")
+        added = db.add_line_item(conn, invoice_id)
+        db.check_sums(conn, invoice_id)
+    return {"added": added}
+
+
 # ---------- deleting ----------
+
+
+@app.delete("/api/line-items/{item_id}")
+def delete_line_item(item_id: int):
+    """Delete the line item for good."""
+    with db.connect() as conn:
+        item = conn.execute("SELECT invoice_id FROM line_items WHERE id = ?", (item_id,)).fetchone()
+        if not item:
+            raise HTTPException(404, ITEM_GONE)
+        db.delete_line_item(conn, item_id)
+        db.check_sums(conn, item["invoice_id"])
+    return {"ok": True}
 
 
 @app.delete("/api/invoices/{invoice_id}")

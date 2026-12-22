@@ -14,7 +14,7 @@ from typing import Annotated
 import openai
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 
-from .db import norm
+from .db import MAX_LINE_ITEMS, norm
 
 
 class AIError(Exception):
@@ -70,7 +70,7 @@ class Reading(BaseModel):
     date: Annotated[datetime.date | None, BeforeValidator(parse_date)] = None
     gst: Number = None
     total: Number = None
-    line_items: list[LineItem] = Field(max_length=300)
+    line_items: list[LineItem] = Field(max_length=MAX_LINE_ITEMS)
 
 
 # ---------- the client ----------

@@ -41,7 +41,8 @@ th{font-size:12px;font-weight:600;color:var(--soft);text-align:left;padding:7px 
 td{border-bottom:1px solid var(--line);padding:0;vertical-align:top}
 td.wide{padding:8px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wide{display:none}
-col.q{width:56px} col.p{width:78px} col.a{width:90px}
+col.q{width:56px} col.p{width:78px} col.a{width:90px} col.x{width:36px}
+#sheet .x button{outline-offset:-2px;width:100%;padding:7px 0;font-size:17px;line-height:1.35}
 .cell{display:block;width:100%;min-width:0;margin:0;border:0;background:none;padding:8px;border-radius:4px;text-overflow:ellipsis;resize:none;overflow:hidden;field-sizing:content;line-height:1.35}
 input.cell{field-sizing:fixed}
 .cell:hover{background:#0001} .cell:focus{background:#fff;outline-offset:-2px!important}
@@ -122,8 +123,8 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 <div id="demo" hidden>Demo mode. Photos aren't read yet, so each one adds the same made-up invoice.</div>
 <main>
   <section id="sheet" aria-label="Sheet">
-    <table hidden><colgroup><col class="wide d"><col class="wide s"><col><col class="q"><col class="p"><col class="a"></colgroup>
-      <thead><tr><th class="wide">Date</th><th class="wide">Supplier</th><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th></tr></thead></table>
+    <table hidden><colgroup><col class="wide d"><col class="wide s"><col><col class="q"><col class="p"><col class="a"><col class="x"></colgroup>
+      <thead><tr><th class="wide">Date</th><th class="wide">Supplier</th><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th aria-label="Delete"></th></tr></thead></table>
     <p class="empty">Loading your sheet.</p>
   </section>
   <section id="analytics" aria-label="Analytics" hidden></section>
@@ -165,6 +166,7 @@ function say(text) {
 
 // ---------- the sheet ----------
 let invoices = [], lastText = '', loads = 0, fresh = null;
+let blank = null; // the line item just added, until its row is painted and gets the cursor
 // Values go in through .value and .textContent, so text from an invoice never runs as page code.
 const FIELDS = {supplier: 'Supplier', number: 'Invoice number', date: 'Date', gst_cents: 'GST', total_cents: 'Total', description: 'Item', quantity: 'Quantity', unit_price_cents: 'Unit price', amount_cents: 'Amount'};
 const cell = (f, cls = '') => {
@@ -180,10 +182,19 @@ function shown(f, v) {
 function build(v) {
   const t = document.createElement('tbody'); t.id = 'inv' + v.id;
   t.innerHTML = `<tr class="inv" data-path="invoices/${v.id}"><td><div class="head">${cell('supplier')}${cell('total_cents')}</div>
-    <div class="facts">${cell('date')}${cell('number')}<span class="gst">GST${cell('gst_cents')}</span><span class="acts"><button class="link" data-act="photos" data-id="${v.id}">Photos</button><button class="link danger" data-act="remove" data-id="${v.id}">Delete</button></span></div>
-    <div class="warn" role="status" hidden></div></td></tr>` +
-    v.items.map(i => `<tr data-path="line-items/${i.id}"><td class="wide d"></td><td class="wide s"></td><td>${cell('description')}</td><td>${cell('quantity')}</td><td>${cell('unit_price_cents')}</td><td>${cell('amount_cents')}</td></tr>`).join('');
+    <div class="facts">${cell('date')}${cell('number')}<span class="gst">GST${cell('gst_cents')}</span><span class="acts"><button class="link" data-act="addItem" data-id="${v.id}">Add line item</button><button class="link" data-act="photos" data-id="${v.id}">Photos</button><button class="link danger" data-act="remove" data-id="${v.id}">Delete</button></span></div>
+    <div class="warn" role="status" hidden></div></td></tr>`;
   return t;
+}
+const itemRow = i => `<tr data-path="line-items/${i.id}"><td class="wide d"></td><td class="wide s"></td><td>${cell('description')}</td><td>${cell('quantity')}</td><td>${cell('unit_price_cents')}</td><td>${cell('amount_cents')}</td><td class="x"><button class="danger" data-act="removeItem" data-id="${i.id}">&times;</button></td></tr>`;
+// Rows are changed one at a time, so that a line item added or deleted elsewhere leaves the one being typed in alone.
+function matchRows(t, v) {
+  const paths = v.items.map(i => 'line-items/' + i.id);
+  [...t.rows].slice(1).filter(r => !paths.includes(r.dataset.path)).forEach(r => {
+    if (r.contains(document.activeElement)) t.querySelector('[data-act=addItem]').focus({preventScroll: true});
+    r.remove();
+  });
+  v.items.forEach((i, n) => { if (t.rows[n + 1]?.dataset.path !== paths[n]) t.rows[n].insertAdjacentHTML('afterend', itemRow(i)); });
 }
 function warning(v) {
   if (v.adds_up) return '';
@@ -191,15 +202,23 @@ function warning(v) {
   const items = v.items.reduce((t, i) => t + (i.amount_cents || 0), 0);
   return `Numbers don't add up. Line items come to ${money(items)}${v.gst_cents ? `, or ${money(items + v.gst_cents)} with GST` : ''}. The invoice says ${money(v.total_cents)}.`;
 }
+let saving = Promise.resolve(); // settles when every edit so far has been saved or refused
+let typed = null; // the box the owner has typed in and not left yet
+// A new value puts the cursor at its end, so typing would join it. Leave the box as Tab does: all of an input selected.
+function put(c, text) {
+  c.value = text;
+  if (c === document.activeElement) c.matches('textarea') ? c.setSelectionRange(0, 0) : c.select();
+}
 function fill(t, v) {
   [v, ...v.items].forEach((record, n) => t.rows[n].querySelectorAll('.cell').forEach(c => {
-    const text = shown(c.dataset.f, record[c.dataset.f]), typing = c === document.activeElement && c.value !== c.defaultValue;
-    if (!typing && c.value !== text) c.value = text;
+    const text = shown(c.dataset.f, record[c.dataset.f]);
+    if (c !== typed && c.value !== text) put(c, text);
     c.defaultValue = text;
   }));
+  v.items.forEach((i, n) => t.rows[n + 1].querySelector('.x button').setAttribute('aria-label', `Delete line item ${i.description || 'No description'}`));
   t.querySelectorAll('td.d').forEach(c => { c.textContent = v.date ? day(v.date) : ''; });
   t.querySelectorAll('td.s').forEach(c => { c.textContent = v.supplier || ''; });
-  t.rows[0].cells[0].colSpan = laptop.matches ? 6 : 4; // phones have no Date and Supplier columns
+  t.rows[0].cells[0].colSpan = laptop.matches ? 7 : 5; // phones have no Date and Supplier columns
   const w = t.querySelector('.warn'), text = warning(v);
   if (w.textContent !== text) w.textContent = text;
   w.hidden = !text;
@@ -209,19 +228,20 @@ const laptop = matchMedia('(min-width:800px)');
 laptop.addEventListener('change', () => paintSheet());
 function paintSheet() {
   const table = $('#sheet table'), ids = new Set(invoices.map(v => 'inv' + v.id));
-  // Rows are kept only if they are the same line items, because a reset can reuse an invoice's id.
   table.querySelectorAll('tbody').forEach(t => { if (!ids.has(t.id)) t.remove(); });
   let place = table.tHead;
   for (const v of invoices) {
     let t = document.getElementById('inv' + v.id);
-    const paths = v.items.map(i => 'line-items/' + i.id).join();
-    if (!t || [...t.rows].slice(1).map(r => r.dataset.path).join() !== paths) { t?.remove(); t = build(v); }
+    if (!t) t = build(v);
+    matchRows(t, v);
     // Moving an element drops its focus, so move the others around the one being edited.
     if (t.contains(document.activeElement)) while (place.nextElementSibling !== t) table.append(place.nextElementSibling);
     else if (place.nextElementSibling !== t) place.after(t);
     fill(t, v); place = t;
   }
   table.hidden = !invoices.length; grow();
+  const added = blank && $(`[data-path="line-items/${blank}"] .cell`);
+  if (added) { blank = null; if (!document.activeElement.matches('.cell')) added.focus(); }
   $('#sheet .empty').hidden = !!invoices.length;
   $('#sheet .empty').textContent = 'No invoices yet. Tap New invoice to photograph your first one.';
 }
@@ -255,27 +275,32 @@ async function poll() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load().catch(() => {}); });
 
 async function commit(c) {
+  if (c === typed) typed = null;
   const old = c.defaultValue, value = c.value;
   if (value === old && !c.validity.badInput) return;
-  if (c.validity.badInput) { c.value = old; return say("That isn't a valid date. The old value is back."); }
+  if (c.validity.badInput) { put(c, old); return say("That isn't a valid date. The old value is back."); }
   c.defaultValue = value; loads++; // a load already on its way would bring the old value back
+  const save = api(`/api/${c.closest('tr').dataset.path}/${c.dataset.f}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({value})});
+  saving = Promise.allSettled([saving, save]).then(() => {});
   try {
-    await api(`/api/${c.closest('tr').dataset.path}/${c.dataset.f}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({value})});
+    await save;
   } catch (e) {
-    if (c.value === value) c.value = old;
+    if (c !== typed && c.value === value) put(c, old);
     c.defaultValue = old;
     return say(e.message);
   }
   load(true).catch(e => say(e.message));
 }
+$('#sheet').addEventListener('input', e => { typed = e.target; });
 $('#sheet').addEventListener('focusout', e => { if (e.target.matches('.cell')) commit(e.target); });
 $('#sheet').addEventListener('keydown', e => {
   if (!e.target.matches('.cell')) return;
   if (e.key === 'Enter') { e.preventDefault(); commit(e.target); }
-  if (e.key === 'Escape') e.target.value = e.target.defaultValue;
+  if (e.key === 'Escape') { typed = null; put(e.target, e.target.defaultValue); }
 });
 
 // ---------- new invoice ----------
+const online = window.onlineDemo; // set by online/boot.js in the online demo, missing on the laptop
 let pages = [], reading = false, problem = '', duplicate = null;
 function paintCapture() {
   const d = $('#capture'), full = pages.length >= 5;
@@ -290,7 +315,7 @@ function paintCapture() {
     ${reading ? '<p class="row" style="flex-wrap:nowrap" role="status"><span class="spin"></span>Reading the invoice. This can take a minute.</p>' : `<p class="soft">${pages.length ? `${plural(pages.length, 'page')} of up to 5.` : 'Photograph each page of one invoice, then tap Done.'}</p>`}
     ${problem ? `<p id="error" role="alert">${esc(problem)}</p>` : ''}
     <div class="thumbs">${pages.map((p, n) => `<div><img src="${p.url}" alt="Page ${n + 1}">${reading ? `Page ${n + 1}` : `<button class="link danger" data-act="drop" data-id="${n}" aria-label="Remove page ${n + 1}">Remove</button>`}</div>`).join('')}</div>
-    ${reading ? '' : `${full ? '' : `<div class="row" style="margin-bottom:14px"><label class="button sec">Take photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label><label class="button sec">Choose photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple></label></div>`}
+    ${reading ? '' : `${full ? '' : `<div class="row" style="margin-bottom:14px"><label class="button sec">Take photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label><label class="button sec">Choose photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple></label>${online && !pages.length ? '<button class="sec" data-act="sample">Use a sample photo</button>' : ''}</div>`}
     <div class="row"><button class="pri" data-act="done" ${pages.length ? '' : 'disabled'}>Done</button><button class="sec" data-act="close">Cancel</button></div>`}`;
 }
 function clearCapture() { pages.forEach(p => URL.revokeObjectURL(p.url)); pages = []; duplicate = null; problem = ''; }
@@ -337,14 +362,27 @@ function setUndo(v) {
   $('#undo').hidden = !v;
   $('#undo').innerHTML = v ? `<span>Deleted ${title(v)}.</span><span><button data-act="restore" data-id="${v.id}">Undo</button><button data-act="dismiss" aria-label="Dismiss">Close</button></span>` : '';
 }
+// A double tap counts once. Its second tap can come after the work is done, so the button waits 400 ms at least.
+async function once(b, work) {
+  if (b.busy) return;
+  b.busy = true;
+  const pause = new Promise(done => setTimeout(done, 400));
+  try { await work(); } finally { pause.then(() => { b.busy = false; }); }
+}
 const ACT = {
   close: (_, b) => b.closest('dialog').close(),
   drop: id => { URL.revokeObjectURL(pages[id].url); pages.splice(id, 1); problem = ''; paintCapture(); },
   done: () => send(), anyway: () => send(duplicate),
-  photos: id => {
-    const v = find(id);
+  sample: (_, b) => once(b, async () => {
+    const file = await online.sample();
+    if (reading || pages.length) return;
+    pages = [{file, url: URL.createObjectURL(file)}]; await send();
+  }),
+  photos: async id => {
+    const v = find(id), paths = Array.from({length: v.pages}, (_, n) => `/api/invoices/${v.id}/photos/${n + 1}`);
+    const links = online ? await Promise.all(paths.map(online.link)) : paths;
     dialog(`<div class="row between"><h2>${title(v)}</h2><button class="link" data-act="close">Close</button></div>` + (v.pages
-      ? Array.from({length: v.pages}, (_, n) => `<a href="/api/invoices/${v.id}/photos/${n + 1}" target="_blank"><img class="photo" src="/api/invoices/${v.id}/photos/${n + 1}" alt="Page ${n + 1} of ${v.pages}"></a>`).join('')
+      ? links.map((link, n) => `<a href="${link}" target="_blank"><img class="photo" src="${link}" alt="Page ${n + 1} of ${v.pages}"></a>`).join('')
       : '<p>This invoice has no photos.</p>'));
   },
   remove: id => {
@@ -353,6 +391,18 @@ const ACT = {
       <div class="row"><button class="pri red" data-act="confirm" data-id="${v.id}">Delete invoice</button><button class="sec" data-act="close">Keep it</button></div>`);
   },
   confirm: async id => { const v = find(id); $('#dlg').close(); await api('/api/invoices/' + id, {method: 'DELETE'}); setUndo(v); await load(true); },
+  addItem: (id, b) => once(b, async () => { blank = (await api(`/api/invoices/${id}/line-items`, {method: 'POST'})).added; await load(true); }),
+  removeItem: async (id, b) => {
+    const add = b.closest('tbody').querySelector('[data-act=addItem]');
+    await saving; // Docket works out the amount when a quantity or price is saved, so ask it for the current one
+    const item = (await api('/api/invoices')).invoices.flatMap(v => v.items).find(i => i.id === +id);
+    if (!item) { say('That line item or its invoice was already deleted.'); return load(true); }
+    dialog(`<h2>Delete this line item?</h2><p>${esc(item.description || 'No description')}, ${item.amount_cents == null ? 'no amount' : `amount ${two(item.amount_cents)}`}. You can't undo this.</p>
+      <div class="row"><button class="pri red" data-act="confirmItem" data-id="${id}">Delete line item</button><button class="sec" data-act="close">Keep it</button></div>`);
+    // The dialog gives focus back to this button, unless the row went while it was open.
+    $('#dlg').addEventListener('close', () => { if (!b.isConnected) (add.isConnected ? add : $('#new')).focus({preventScroll: true}); }, {once: true});
+  },
+  confirmItem: async id => { $('#dlg').close(); await api('/api/line-items/' + id, {method: 'DELETE'}); await load(true); },
   restore: async id => { await api(`/api/invoices/${id}/restore`, {method: 'POST'}); setUndo(null); fresh = +id; await load(true); say('The invoice is back.'); },
   dismiss: () => setUndo(null),
   month: id => { picked = id; paintAnalytics(); $(`.months [data-id="${id}"]`).focus(); },
