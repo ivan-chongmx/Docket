@@ -45,6 +45,29 @@ uv run --env-file .env python -m docket.evaluate score practice
 
 `sample` downloads 280 MB into `data/eval/` and lists doubtful answers in `data/eval/review.csv`. Write `drop` in the decision column to leave one out, or `nolines` to score it without its line items. `score` prints the percentage correct for supplier, date, total and line items, split into receipts and invoices.
 
+`chart` draws the test scores of the first and last prompts into `docs/`.
+
+## Results
+
+Issue #13 improved the reading prompt in 1 round on the 46 practice photos. It added 4 rules. A date whose second number is over 12 is month first. Each printed row is one item. A description is the item's name only. Discounts are negative line items. The final test read the 100 test photos once with each prompt. Neither prompt was tuned on them.
+
+![Average accuracy rose from 81% to 90%](docs/accuracy-before-after.png)
+
+![Accuracy by field](docs/accuracy-by-field.png)
+
+| field | first prompt | last prompt |
+|---|---|---|
+| supplier | 92% | 96% |
+| date, 61 photos | 64% | 93% |
+| total | 96% | 97% |
+| line items | 73% | 72% |
+
+The date gained most. The first prompt read every date day first, so it left American invoice dates like 08/21/2019 blank. Line items fell 1 point. 12 photos changed, 5 up and 7 down, mostly from single misread letters and from answers that split one item's notes into separate items. Dates are scored only when day and month can't be swapped.
+
+![Receipt photos against clean invoices](docs/receipts-vs-invoices.png)
+
+Receipt photos and computer-made invoices score about the same on supplier, date and total. Line items differ: 60% on receipts and 96% on invoices. Many receipt misses are errors in the dataset's answers, such as an address given as the item name.
+
 ## Test it
 
 ```

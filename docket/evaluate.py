@@ -3,6 +3,7 @@
     python -m docket.evaluate sample           download the dataset and pick the photos
     python -m docket.evaluate run practice     read the photos that have no saved reading yet
     python -m docket.evaluate score practice   print the scores
+    python -m docket.evaluate chart            draw the test scores of the first and last prompts in docs/
 
 `run` and `score` need the AI settings: add --env-file .env after `uv run`. The set is
 `practice` or `test`. Everything is kept in DOCKET_DATA/eval, out of the repo."""
@@ -19,6 +20,7 @@ import sys
 import time
 import urllib.request
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
 from . import ai, db
 from .app import image_type
@@ -29,6 +31,7 @@ RECEIPTS, INVOICES, PRACTICE_SHARE = 100, 50, 1 / 3
 SEED = 12
 GAP_SECONDS = 5  # the free Gemini tier allows 15 requests a minute
 LIMIT_WAIT_SECONDS = 60
+FIRST_PROMPT = "69c94692"  # the hash of READ_PROMPT before issue #13 changed it
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 
 
@@ -186,7 +189,7 @@ def write_review(chosen):
         out = csv.writer(f)
         out.writerow(["key", "kind", "set", "doubts", "decision"])
         for e in chosen:
-            if e["answer"]["doubts"]:
+            if e["answer"]["doubts"] or decided.get(e["key"]):  # rows added by hand stay
                 out.writerow([e["key"], e["kind"], e["set"], "; ".join(e["answer"]["doubts"]), decided.get(e["key"], "")])
 
 
@@ -213,9 +216,9 @@ def entries(which: str) -> list[dict]:
 # ---------- run ----------
 
 
-def readings_dir():
+def readings_dir(prompt: str | None = None):
     """One folder per model and prompt, so a changed prompt gets fresh readings."""
-    prompt = hashlib.sha256(ai.READ_PROMPT.encode()).hexdigest()[:8]
+    prompt = prompt or hashlib.sha256(ai.READ_PROMPT.encode()).hexdigest()[:8]
     return home() / "readings" / f"{re.sub(r'[^\w.-]', '_', os.environ.get('DOCKET_AI_MODEL', ''))}-{prompt}"
 
 
@@ -259,19 +262,26 @@ def read_with_one_retry(photo: bytes) -> ai.Reading:
 # ---------- score ----------
 
 
+def same_name(got: str, want: str) -> bool:
+    """Squashed names match when one holds the other, because the dataset's names often carry extra words."""
+    return bool(got) and (got in want or want in got)
+
+
 def score(a: dict, reading: dict) -> dict:
     """Compare one answer with one reading. date is None when the answer's date isn't scored."""
     r = reading if "error" not in reading else {}
     items = [(squash(i.get("description")), money(i.get("amount"))) for i in r.get("line_items", [])]
     found = 0
     for want in a["items"]:
-        match = next((k for k in items if k[0] == squash(want["description"]) and k[1] in want["amounts"]), None)
+        name = squash(want["description"])
+        priced = [k for k in items if k[1] in want["amounts"]]
+        # An exact name first, so a shorter name doesn't take another line's match.
+        match = next((k for k in priced if k[0] == name), None) or next((k for k in priced if same_name(k[0], name)), None)
         if match:
             items.remove(match)
             found += 1
-    got, want = squash(r.get("supplier") or ""), squash(a["supplier"])
     return dict(
-        supplier=bool(got) and (got in want or want in got),  # the dataset's names often carry extra words
+        supplier=same_name(squash(r.get("supplier")), squash(a["supplier"])),
         date=None if a["date"] is None else r.get("date") == a["date"],
         total=r.get("total") is not None and money(r["total"]) == a["total"],
         items_found=found,
@@ -281,6 +291,17 @@ def score(a: dict, reading: dict) -> dict:
 
 def pct(part, whole) -> str:
     return f"{100 * part / whole:.0f}%" if whole else "-"
+
+
+def rates(rows: list[dict]) -> dict:
+    """Percent right for each field."""
+    dated = [s["date"] for s in rows if s["date"] is not None]
+    return dict(
+        supplier=100 * sum(s["supplier"] for s in rows) / len(rows),
+        date=100 * sum(dated) / len(dated),
+        total=100 * sum(s["total"] for s in rows) / len(rows),
+        lines=100 * sum(s["items_found"] for s in rows) / sum(s["items"] for s in rows),
+    )
 
 
 def report(results: list[tuple[str, dict]]) -> str:
@@ -301,16 +322,21 @@ def report(results: list[tuple[str, dict]]) -> str:
     return "\n".join(lines)
 
 
-def show_score(which: str):
-    results, misses, unread = [], [], 0
+def scored(which: str, folder) -> list[tuple[dict, dict, dict]]:
+    """(entry, reading, score) for each entry of the set that has a reading in folder."""
+    out = []
     for e in entries(which):
-        path = readings_dir() / f"{e['key']}.json"
-        if not path.exists():
-            unread += 1
-            continue
-        reading = json.loads(path.read_text(encoding="utf-8"))
-        s = score(e["answer"], reading)
-        results.append((e["kind"], s))
+        path = folder / f"{e['key']}.json"
+        if path.exists():
+            reading = json.loads(path.read_text(encoding="utf-8"))
+            out.append((e, reading, score(e["answer"], reading)))
+    return out
+
+
+def show_score(which: str):
+    found = scored(which, readings_dir())
+    results, misses, unread = [(e["kind"], s) for e, _, s in found], [], len(entries(which)) - len(found)
+    for e, reading, s in found:
         wrong = [f for f in ("supplier", "date", "total") if s[f] is False]
         if s["items_found"] < s["items"]:
             wrong.append(f"lines {s['items_found']}/{s['items']}")
@@ -324,6 +350,54 @@ def show_score(which: str):
         print("Misses:", *misses, sep="\n")
 
 
+def chart():
+    import matplotlib  # a dev dependency, only needed here
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    first, last = scored("test", readings_dir(FIRST_PROMPT)), scored("test", readings_dir())
+    if len(first) != len(last) or len(last) != len(entries("test")):
+        sys.exit("Read the test set with the first and the last prompt before drawing.")
+    before, after = rates([s for *_, s in first]), rates([s for *_, s in last])
+    receipts = rates([s for e, _, s in last if e["kind"] == "receipt"])
+    invoices = rates([s for e, _, s in last if e["kind"] == "invoice"])
+    blue, orange = "#257de0", "#f47230"
+
+    def bars(name, title, groups, series):
+        """series: (label, colour, values), one bar per group in each."""
+        fig, ax = plt.subplots(figsize=(7, 3.6), dpi=150)
+        width = 0.8 / len(series)
+        for n, (label, colour, values) in enumerate(series):
+            xs = [g + (n - (len(series) - 1) / 2) * width for g in range(len(groups))]
+            drawn = ax.bar(xs, values, width * 0.92, color=colour, label=label)
+            ax.bar_label(drawn, fmt="%.0f%%", padding=2, fontsize=8, color="#191919")
+        ax.set_xticks(range(len(groups)), groups)
+        ax.set_ylim(0, 110)
+        ax.set_yticks([0, 25, 50, 75, 100], ["0%", "25%", "50%", "75%", "100%"])
+        ax.set_title(title, loc="left", fontsize=11, color="#191919")
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.tick_params(colors="#666666")
+        ax.grid(axis="y", color="#e5e5e5", linewidth=0.8)
+        ax.set_axisbelow(True)
+        if len(series) > 1:
+            ax.legend(frameon=False, loc="lower right", bbox_to_anchor=(1, 1), ncol=2, fontsize=8)
+        fig.tight_layout()
+        path = Path(__file__).parent.parent / "docs" / name
+        fig.savefig(path)
+        plt.close(fig)
+        print(f"Wrote {path}")
+
+    average = lambda r: sum(r.values()) / len(r)
+    n = len(last)
+    bars("accuracy-before-after.png", f"Average accuracy on {n} test photos",
+         ["first prompt", "last prompt"], [("", blue, [average(before), average(after)])])  # fmt: skip
+    bars("accuracy-by-field.png", f"Accuracy by field on {n} test photos", list(before),
+         [("first prompt", blue, list(before.values())), ("last prompt", orange, list(after.values()))])  # fmt: skip
+    bars("receipts-vs-invoices.png", "Receipt photos against clean invoices, last prompt", list(receipts),
+         [("receipts", blue, list(receipts.values())), ("invoices", orange, list(invoices.values()))])  # fmt: skip
+
+
 def main():
     command, *rest = sys.argv[1:] or [""]
     if command == "sample" and not rest:
@@ -332,6 +406,8 @@ def main():
         run(rest[0])
     elif command == "score" and len(rest) == 1:
         show_score(rest[0])
+    elif command == "chart" and not rest:
+        chart()
     else:
         sys.exit(__doc__)
 

@@ -10,6 +10,7 @@ dev = [
     "pytest",
     "httpx2",
     "pyarrow>=27.0.0",
+    "matplotlib>=3.11.2",
 ]
 
 [tool.pytest.ini_options]
