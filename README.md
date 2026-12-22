@@ -33,6 +33,18 @@ uv run python -m docket.demo reset
 
 This erases every invoice and photo, including real ones, and loads the made-up data again. It asks first.
 
+## Score the model
+
+Docket can score its readings against 150 photos with known answers from a public dataset: 100 receipt photos and 50 computer-made invoices. 50 are for practice and 100 for the final test.
+
+```
+uv run python -m docket.evaluate sample
+uv run --env-file .env python -m docket.evaluate run practice
+uv run --env-file .env python -m docket.evaluate score practice
+```
+
+`sample` downloads 280 MB into `data/eval/` and lists doubtful answers in `data/eval/review.csv`. Write `drop` in the decision column to leave one out, or `nolines` to score it without its line items. `score` prints the percentage correct for supplier, date, total and line items, split into receipts and invoices.
+
 ## Test it
 
 ```
