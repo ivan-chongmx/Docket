@@ -332,6 +332,26 @@ def test_amount_follows_only_if_the_three_agreed(web, model):
     assert [i["amount_cents"] for i in sheet(web)[0]["items"]] == [930, 900, 315]
 
 
+def test_an_edit_returns_the_old_invoice(web, model):
+    v = add(web, model, total=1300.5)
+    was = edit(web, f"invoices/{v}/total_cents", "9").json()["was"]
+    assert (was["total_cents"], was["supplier"], was["date"]) == (130050, "Acme Dairy", "2026-11-03")
+    # The page puts a value back as it shows it.
+    edit(web, f"invoices/{v}/total_cents", "$1,300.50")
+    assert edit(web, f"invoices/{v}/gst_cents", "1").json()["was"] == was
+
+
+def test_an_edit_returns_the_old_line_item_so_undo_can_restore_its_amount(web, model):
+    add(web, model, items=[line("Milk", 4, 3.1, 31)])
+    milk = sheet(web)[0]["items"][0]["id"]
+    edit(web, f"line-items/{milk}/amount_cents", "12.40")
+    was = edit(web, f"line-items/{milk}/quantity", "10").json()["was"]
+    assert (was["quantity"], was["amount_cents"]) == (4, 1240) and sheet(web)[0]["items"][0]["amount_cents"] == 3100
+    # A second edit returns the values the first one left.
+    was = edit(web, f"line-items/{milk}/quantity", "5").json()["was"]
+    assert (was["quantity"], was["amount_cents"]) == (10, 3100)
+
+
 def test_clearing_a_quantity_keeps_the_amount(web, model):
     add(web, model)
     milk = sheet(web)[0]["items"][0]["id"]

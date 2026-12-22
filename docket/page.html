@@ -7,111 +7,157 @@
 <link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box}
-:root{--ink:#17201d;--soft:#5d6764;--line:#dfe4e2;--warn-bg:#fff3d6;--warn-ink:#6b4700;--acc:#1f5c45;--tint:#e9f0ed;--bar:#257de0}
+/* One green-grey ramp, one accent. Space: 4 8 12 16 24 32. Type: 13 15 18 40. Lines divide, shadows are only for what floats. */
+:root{
+  --bg:#f7f9f7;--raised:#fdfefd;--tint:#e9f0ec;--line:#dbe2de;--edge:#7d8a85;--soft:#55605c;--ink:#17201d;
+  --acc:#1f5c45;--acc-hover:#194b38;--acc-press:#133a2b;--bar-rest:#b5cbc1;
+  --red:#a92626;--red-hover:#8c1d1d;--red-bg:#fbeaea;--warn-bg:#fff3d6;--warn-ink:#6b4700;
+  --float:0 1px 2px rgb(23 32 29/.08),0 8px 24px rgb(23 32 29/.14);
+}
 [hidden]{display:none!important}
-body{margin:0;height:100dvh;background:#fff;color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;grid-template:auto auto 1fr auto/minmax(0,1fr);grid-template-areas:"top" "demo" "main" "nav"}
+@media (hover:hover){ /* a tap on a phone would leave these stuck on */
+  .pri:hover{background:var(--acc-hover)}
+  .red:hover{background:var(--red-hover)}
+  .sec:hover{background:var(--tint)}
+  .link:hover{color:var(--acc);background:var(--tint)}
+  .danger:hover{color:var(--red);background:var(--red-bg)}
+  nav button:hover{background:var(--tint);color:var(--ink)}
+  .cell:hover{background:var(--tint)}
+  .months button:hover{background:var(--tint)}
+  .chips button:hover{background:var(--tint);border-color:var(--edge)}
+  summary:hover{color:var(--acc)}
+  #notes button:hover{background:rgb(255 255 255/.12)}
+}
+body{margin:0;height:100dvh;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;grid-template:auto auto 1fr auto/minmax(0,1fr);grid-template-areas:"top" "demo" "main" "nav"}
 button,input,textarea{font:inherit;color:inherit}
-button,.button{cursor:pointer;border:0;background:none;border-radius:8px;padding:9px 13px;display:inline-block}
-button:disabled{opacity:.5;cursor:default}
-:is(button,input,textarea,summary,a):focus-visible,.button:focus-within{outline:2px solid var(--acc);outline-offset:1px}
-h1,h2,p{margin:0} h1{font-size:20px} h2{font-size:17px}
+button,.button{cursor:pointer;border:1px solid transparent;background:none;border-radius:8px;padding:8px 12px;display:inline-block;transition:background-color 150ms ease-out,border-color 150ms ease-out,color 150ms ease-out}
+:is(button,input,textarea,summary,a,.behind):focus-visible,.button:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+h1,h2,p{margin:0} h1,h2{font-size:18px;line-height:1.3} h2{font-weight:600}
 .soft{color:var(--soft)} .small{font-size:13px}
 .num{text-align:right;font-variant-numeric:tabular-nums}
-.pri{background:var(--acc);color:#fff;font-weight:600}
-.sec{border:1px solid #aeb8b5;background:#fff}
-.red{background:#a92626}
-.link{padding:6px 7px;color:var(--acc);font-size:13px;font-weight:600;text-decoration:none}
-.danger{color:#a92626}
+.pri{background:var(--acc);color:var(--raised);font-weight:600}
+.pri:active{background:var(--acc-press)}
+.red{background:var(--red)} .red:active{background:var(--red-hover)}
+.sec{border-color:var(--edge);background:var(--raised)}
+.sec:active{background:var(--line)}
+.link{padding:8px;color:var(--soft);font-size:13px;font-weight:600;text-decoration:none}
+.link:active{background:var(--line)}
+button:is(:disabled,[aria-disabled=true]),button:is(:disabled,[aria-disabled=true]):hover{background:var(--line);border-color:transparent;color:var(--soft);cursor:default}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .between{justify-content:space-between}
 .spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:s .8s linear infinite;flex:none}
 @keyframes s{to{transform:rotate(1turn)}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes fade{from{opacity:0}}
 
-header{grid-area:top;padding:12px 14px 10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
-#demo{grid-area:demo;background:var(--warn-bg);color:var(--warn-ink);font-size:13px;padding:6px 14px}
-main{grid-area:main;min-height:0;overflow:auto;overscroll-behavior:contain}
+header{grid-area:top;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+header .link{color:var(--acc)}
+#demo{grid-area:demo;background:var(--warn-bg);color:var(--warn-ink);font-size:13px;padding:8px 16px}
+main{grid-area:main;min-height:0;overflow:auto;overscroll-behavior:contain;isolation:isolate;scroll-padding:48px 0 calc(var(--notes,0px) + 32px)} /* keeps the focused box clear of the headings and messages */
+main:has(>#ask:not([hidden])){scroll-padding-bottom:180px}
+#sheet{padding-bottom:var(--notes,0px)}
+[tabindex="-1"]:focus{outline:none}
 nav{grid-area:nav;display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{border-radius:0;padding:14px 4px;color:var(--soft);font-weight:600;border-top:3px solid transparent}
+nav button{border:0;border-radius:0;padding:12px 4px;color:var(--soft);font-weight:600;border-top:3px solid transparent}
+nav button:active{background:var(--line)}
 nav button[aria-current=page]{color:var(--acc);border-top-color:var(--acc)}
+nav button:focus-visible{outline-offset:-4px}
 
 /* sheet */
 table{border-collapse:collapse;width:100%}
-#sheet table{table-layout:fixed}
-th{font-size:12px;font-weight:600;color:var(--soft);text-align:left;padding:7px 8px;background:#f4f6f5;white-space:nowrap}
-#sheet th{position:sticky;top:0;z-index:2}
+#sheet table{table-layout:fixed;width:calc(100% - 16px);margin:0 8px 32px}
+th{font-size:13px;font-weight:600;color:var(--soft);text-align:left;padding:8px;background:var(--bg);white-space:nowrap}
+#sheet th{position:sticky;top:0;z-index:1;box-shadow:inset 0 -1px var(--line)}
 td{border-bottom:1px solid var(--line);padding:0;vertical-align:top}
-td.wide{padding:8px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wide{display:none}
-col.q{width:56px} col.p{width:78px} col.a{width:90px} col.x{width:36px}
-#sheet .x button{outline-offset:-2px;width:100%;padding:7px 0;font-size:17px;line-height:1.35}
-.cell{display:block;width:100%;min-width:0;margin:0;border:0;background:none;padding:8px;border-radius:4px;text-overflow:ellipsis;resize:none;overflow:hidden;field-sizing:content;line-height:1.35}
+#sheet tbody tr:last-child td{border-bottom:0}
+col.q{width:48px} col.p{width:68px} col.a{width:84px} col.x{width:36px}
+.x button{width:100%;padding:8px 0;border:0;line-height:1.4;color:var(--soft)}
+.x button:focus-visible{outline-offset:-2px}
+.cell{display:block;width:100%;min-width:0;margin:0;border:0;background:none;padding:8px;border-radius:4px;text-overflow:ellipsis;resize:none;overflow:hidden;field-sizing:content;line-height:1.4;transition:background-color 150ms ease-out}
 input.cell{field-sizing:fixed}
-.cell:hover{background:#0001} .cell:focus{background:#fff;outline-offset:-2px!important}
+.cell::placeholder{color:var(--soft);opacity:1}
+textarea.cell{overflow-wrap:anywhere}
+.cell:focus{background:var(--raised);outline-offset:-2px!important}
 .cell.num{text-align:right}
-.inv td{background:var(--tint);padding:4px 0 6px}
-.fresh .inv td{background:#d3ecdf}
-.inv .head{display:flex;gap:4px}
-.inv .head .cell{font-weight:700} .inv .head .num{width:124px;flex:none}
+.inv td{padding:24px 0 8px;border-bottom-color:var(--edge)}
+tbody+tbody .inv td{padding-top:32px}
+.fresh td{background:var(--tint)}
+.inv .head{display:flex;align-items:start;gap:4px;padding-right:36px} /* the total sits above the amounts */
+.inv .head .cell{font-size:18px;font-weight:650;padding-block:4px} .inv .head .num{width:112px;flex:none}
 .inv .facts{display:flex;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--soft)}
-.inv .facts .cell{width:auto;padding:5px 8px} .inv .facts [data-f=number]{width:112px} .inv .facts [data-f=gst_cents]{width:92px;padding-left:6px;text-align:left} .gst{display:flex;align-items:center;padding-left:8px}
-.inv .facts [type=date]{width:130px} .inv .acts{margin-left:auto;padding-right:4px}
-.warn{background:var(--warn-bg);color:var(--warn-ink);font-size:13px;padding:7px 10px;border-radius:6px;margin:4px 8px 2px}
-.empty{padding:40px 20px;text-align:center;color:var(--soft)}
+.inv .facts .cell{width:auto;padding:4px 8px} .inv .facts [data-f=number]{width:112px} .inv .facts [data-f=gst_cents]{width:92px;text-align:left} .gst{display:flex;align-items:center;padding-left:8px}
+.inv .facts [type=date]{width:132px} .inv .acts{margin-left:auto}
+.warn{background:var(--warn-bg);color:var(--warn-ink);font-size:13px;padding:8px 12px;border-radius:8px;margin:8px 8px 4px}
+.empty{padding:32px 24px;color:var(--soft)}
 
 /* analytics */
-.page{padding:18px 16px 30px}
-.say{font-size:21px;font-weight:650;line-height:1.25;text-wrap:balance}
-.card{padding-bottom:24px;margin-bottom:22px;border-bottom:1px solid var(--line)}.card:last-child{border:0}
-.months{display:flex;gap:10px;height:230px;margin:14px 0 22px;overflow-x:auto}
-.months button{flex:1 0 78px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:8px 4px;gap:5px}
+.page{padding:24px 16px 32px}
+.big{font-size:40px;font-weight:650;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:4px 0}
+.card{padding-bottom:32px}.card:last-child{padding:0}
+.months{display:flex;gap:8px;height:224px;margin:24px 0 8px;overflow-x:auto}
+.months button{flex:1 0 76px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:8px 4px;gap:4px;color:var(--soft)}
+.months b{font-weight:600;font-variant-numeric:tabular-nums}
 .months button:focus-visible{outline-offset:-2px}
-.months button:hover{background:#f4f6f5}
-.months i{flex:none;width:min(70px,80%);background:#b9d4f3;border-radius:4px 4px 0 0}
-.months [aria-pressed=true]{background:var(--tint)}.months [aria-pressed=true] i{background:var(--bar)}
-.line{margin-top:12px}.line .row{flex-wrap:nowrap;gap:14px}.line b{white-space:nowrap}
-.line .b{height:12px;margin-top:4px;background:var(--bar);border-radius:0 4px 4px 0;min-width:2px}
-.up{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}.up:last-child{border:0}.up>b{white-space:nowrap}
+.months button:active{background:var(--line)}
+.months i{flex:none;width:100%;max-width:88px;background:var(--bar-rest);border-radius:4px 4px 0 0;transition:background-color 150ms ease-out}
+.months [aria-pressed=true]{color:var(--ink)}.months [aria-pressed=true] i{background:var(--acc)}
+.tip{margin-bottom:32px}
+.line{margin-top:12px}.line .row{flex-wrap:nowrap;gap:16px}.line b,.up>b{white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
+.line .b{height:8px;margin-top:4px;background:var(--acc);border-radius:0 4px 4px 0;min-width:2px}
+.up{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}.up:last-child{border:0}
+.card>.soft{margin-top:8px}
 
 /* ask */
-#ask{min-height:100%;display:grid;grid-template:1fr auto/minmax(0,1fr);background:#f1f5f3}
-.thread{padding:16px 14px;display:flex;flex-direction:column;gap:10px}
-.msg{background:#fff;border-radius:4px 14px 14px 14px;padding:10px 13px;max-width:88%;align-self:flex-start;overflow-wrap:anywhere}
-.msg.me{align-self:flex-end;background:var(--acc);color:#fff;border-radius:14px 14px 4px 14px}
-.dots{display:flex;gap:5px;padding:14px}.dots i{width:7px;height:7px;border-radius:50%;background:#7b8783;animation:d 1.2s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
-@keyframes d{0%,60%,100%{transform:none;opacity:.45}30%{transform:translateY(-5px);opacity:1}}
-.composer{position:sticky;bottom:0;background:#fff;padding:10px 12px 12px;border-top:1px solid var(--line)}.composer form{display:flex;gap:8px}
-.composer input{flex:1;min-width:0;border:1px solid #aeb8b5;border-radius:8px;padding:9px 12px}
-.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 9px;scrollbar-width:none}
-.chips button{white-space:nowrap;border:1px solid var(--line);font-size:13px;padding:6px 11px;border-radius:99px}
-summary{cursor:pointer;font-size:13px;color:var(--soft);padding:6px 0}
-.behind{max-height:240px;overflow:auto}.behind td{font-size:13px;padding:5px 8px;white-space:nowrap}
+#ask{min-height:100%;display:grid;grid-template:1fr auto/minmax(0,1fr)}
+.thread{padding:16px;display:flex;flex-direction:column;gap:12px}
+.msg{background:var(--tint);border-radius:4px 16px 16px 16px;padding:12px 16px;max-width:88%;align-self:flex-start;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;background:var(--acc);color:var(--raised);border-radius:16px 16px 4px 16px}
+.dots{display:flex;gap:4px;padding:16px}.dots i{width:8px;height:8px;border-radius:50%;background:var(--soft);animation:d 1.2s ease-in-out infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes d{0%,60%,100%{opacity:.3}30%{opacity:1}}
+.composer{position:sticky;bottom:0;z-index:1;background:var(--bg);padding:12px 16px;border-top:1px solid var(--line)}.composer form{display:flex;gap:8px}
+.composer input{flex:1;min-width:0;border:1px solid var(--edge);border-radius:8px;padding:8px 12px;background:var(--raised)}
+.composer input::placeholder{color:var(--soft)}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:-4px -4px 8px;padding:4px;scrollbar-width:none}
+.chips button{white-space:nowrap;border-color:var(--line);font-size:13px;padding:8px 12px;border-radius:99px}
+.chips button:active{background:var(--line)}
+summary{cursor:pointer;font-size:13px;color:var(--soft);padding:8px 0;border-radius:4px}
+.behind{max-height:240px;overflow:auto}.behind td{font-size:13px;padding:4px 8px;white-space:nowrap} .behind th{background:none} .behind td{border-color:var(--bar-rest)}
 
-/* messages and dialogs */
-#notes{position:fixed;z-index:5;left:12px;right:12px;bottom:70px;display:grid;gap:8px;pointer-events:none}
-#notes>div{pointer-events:auto;background:var(--ink);color:#fff;padding:10px 14px;border-radius:8px;display:flex;gap:10px;align-items:center;justify-content:space-between}
-#undo span:last-child{white-space:nowrap}
-#notes button{color:#bfe8d5;padding:4px 8px;font-weight:600}
-dialog{border:0;border-radius:12px;padding:18px;width:420px;max-width:94vw;max-height:90dvh;color:inherit}
-dialog::backdrop{background:#17201d99}
-dialog p{margin:8px 0 14px}
-#error{background:#fdeaea;color:#8c1d1d;padding:9px 11px;border-radius:6px}
-.thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}
+/* What floats. Only the messages need a z-index: main keeps its own layers inside, and dialogs open above everything. */
+#notes{position:fixed;z-index:1;left:12px;right:12px;bottom:72px;display:grid;gap:8px;pointer-events:none}
+#notes>div{pointer-events:auto;background:var(--ink);color:var(--raised);padding:12px 16px;border-radius:8px;box-shadow:var(--float);display:flex;gap:12px;align-items:center;justify-content:space-between;animation:rise 180ms ease-out}
+:is(#undo,#changed) span:last-child{white-space:nowrap} #changed span:first-child{min-width:0;overflow-wrap:anywhere}
+#new .spin{display:inline-block;vertical-align:-2px;margin-right:8px;border-color:var(--acc-press);border-top-color:var(--raised)}
+.hint{padding:12px 16px 0}
+#notes button{color:#bfe8d5;padding:4px 8px;font-weight:600} #notes button:focus-visible{outline-color:#bfe8d5}
+dialog{border:0;border-radius:12px;padding:24px;width:424px;max-width:94vw;max-height:90dvh;color:inherit;background:var(--raised);box-shadow:var(--float)}
+dialog[open]{animation:rise 180ms ease-out} dialog[open]::backdrop{animation:fade 180ms ease-out}
+dialog::backdrop{background:rgb(23 32 29/.5)}
+dialog p{margin:8px 0 16px}
+#error{background:var(--red-bg);color:var(--red-hover);padding:8px 12px;border-radius:8px}
+.thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px} .thumbs:empty{display:none}
 .thumbs div{text-align:center;font-size:13px}
-.thumbs img{width:100%;height:110px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block}
-.photo{width:100%;display:block;margin:10px 0;border:1px solid var(--line)}
+.thumbs img{width:100%;height:112px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
+.photo{width:100%;display:block;margin:12px 0;border:1px solid var(--line)}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
-@media (pointer:coarse){.cell,.composer input{font-size:16px}.inv .facts .cell{font-size:16px}.inv .facts [type=date]{width:140px}} /* iPhones zoom in on smaller inputs */
-@media (prefers-reduced-motion:reduce){.spin{animation-duration:4s}.dots i{animation:none}}
+@media (pointer:coarse){.cell,.composer input,.inv .facts .cell{font-size:16px}.inv .facts [type=date]{width:144px}} /* iPhones zoom in on smaller inputs */
+@media (prefers-reduced-motion:reduce){*,::backdrop{transition:none!important}dialog[open],dialog[open]::backdrop,#notes>div,.dots i{animation:none}.spin{animation-duration:4s}}
 @media (min-width:800px){
-  body{grid-template:auto auto 1fr/170px minmax(0,1fr);grid-template-areas:"top top" "demo demo" "nav main"}
-  nav{display:block;border:0;border-right:1px solid var(--line);padding-top:10px}
-  nav button{display:block;width:100%;text-align:left;padding:11px 18px;border-top:0;border-left:3px solid transparent}
+  body{grid-template:auto auto 1fr/176px minmax(0,1fr);grid-template-areas:"top top" "demo demo" "nav main"}
+  header{padding-inline:24px} #demo{padding-inline:24px}
+  nav{display:block;border:0;border-right:1px solid var(--line);padding-top:12px}
+  nav button{display:block;width:100%;text-align:left;padding:12px 20px;border-top:0;border-left:4px solid transparent}
   nav button[aria-current=page]{border-left-color:var(--acc);background:var(--tint)}
-  .wide{display:table-cell} col.wide{display:table-column} col.d{width:84px} col.s{width:180px}
-  .page{padding:28px 32px;max-width:1080px}
-  .two{display:grid;grid-template-columns:1fr 1fr;gap:0 56px}
-  .months{height:330px}
-  .thread{padding:22px 28px}.msg{max-width:620px}.composer{padding:12px 28px}
-  #notes{left:auto;right:20px;bottom:20px;width:440px}
+  #sheet table{width:calc(100% - 48px);max-width:960px;margin-left:24px}
+  col.q{width:80px} col.p{width:104px} col.a{width:120px}
+  .hint{padding-left:32px}
+  .page{padding:32px;max-width:1080px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:0 64px;align-items:start}
+  .lead{position:sticky;top:32px}
+  .big{font-size:56px}
+  .months{height:280px}
+  .chips{flex-wrap:wrap}
+  .thread,.composer>*{max-width:760px} .thread{padding:24px 32px;max-width:824px;width:100%}.composer{padding:12px 32px 24px}
+  #notes{left:auto;right:24px;bottom:24px;width:440px}
 }
 </style>
 </head>
@@ -121,10 +167,13 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
   <div class="row"><a class="button link" id="csv" href="/api/sheet.csv" download>Download</a><button class="pri" id="new">New invoice</button></div>
 </header>
 <div id="demo" hidden>Demo mode. Photos aren't read yet, so each one adds the same made-up invoice.</div>
+<nav aria-label="Pages"><button data-tab="sheet" aria-current="page">Sheet</button><button data-tab="analytics">Analytics</button><button data-tab="ask">Ask</button></nav>
+<div id="notes"><div id="undo" role="status" hidden></div><div id="changed" role="status" hidden><span></span><span><button data-act="changeBack" aria-keyshortcuts="Control+Z Meta+Z">Undo</button><button data-act="keepChange">Close</button></span></div><div id="toast" role="status" hidden></div></div>
 <main>
   <section id="sheet" aria-label="Sheet">
-    <table hidden><colgroup><col class="wide d"><col class="wide s"><col><col class="q"><col class="p"><col class="a"><col class="x"></colgroup>
-      <thead><tr><th class="wide">Date</th><th class="wide">Supplier</th><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th aria-label="Delete"></th></tr></thead></table>
+    <p class="hint soft small" hidden>Tap any value to correct it.</p>
+    <table hidden><colgroup><col><col class="q"><col class="p"><col class="a"><col class="x"></colgroup>
+      <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th aria-label="Delete"></th></tr></thead></table>
     <p class="empty">Loading your sheet.</p>
   </section>
   <section id="analytics" aria-label="Analytics" hidden></section>
@@ -134,8 +183,6 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
       <form><input aria-label="Your question" placeholder="Type a question" autocomplete="off" maxlength="500"><button class="pri">Ask</button></form></div>
   </section>
 </main>
-<nav aria-label="Pages"><button data-tab="sheet" aria-current="page">Sheet</button><button data-tab="analytics">Analytics</button><button data-tab="ask">Ask</button></nav>
-<div id="notes"><div id="undo" role="status" hidden></div><div id="toast" role="status" hidden></div></div>
 <dialog id="capture" aria-labelledby="capture-title"></dialog>
 <dialog id="dlg"></dialog>
 
@@ -158,6 +205,19 @@ async function api(path, options) {
   if (!r.ok) throw Error(typeof body.detail === 'string' ? body.detail : 'Something went wrong. Nothing was saved.');
   return body;
 }
+// When the button just used has gone, the browser drops focus to the top of the page. Put it somewhere useful.
+const lost = () => document.activeElement === document.body || !document.activeElement.getClientRects().length; // a hidden button keeps focus for a moment
+function land(el) {
+  if (lost()) el?.focus();
+  if (lost()) $('[data-tab][aria-current]').focus();
+}
+// Focusing a box on a phone would open the keyboard, so land on a button there.
+const rowSpot = (path, f) => { const row = $(`[data-path="${path}"]`); return matchMedia('(hover:hover)').matches && f ? row?.querySelector(`[data-f="${f}"]`) : row?.closest('tbody').querySelector('[data-act=addItem]'); };
+new ResizeObserver(([e]) => {
+  const h = e.contentRect.height, at = document.activeElement;
+  document.documentElement.style.setProperty('--notes', h ? h + 'px' : '0px');
+  if (h && at.closest('#sheet')) at.scrollIntoView({block: 'nearest'});
+}).observe($('#notes'));
 let toastTimer;
 function say(text) {
   $('#toast').textContent = text; $('#toast').hidden = false;
@@ -171,8 +231,8 @@ let blank = null; // the line item just added, until its row is painted and gets
 const FIELDS = {supplier: 'Supplier', number: 'Invoice number', date: 'Date', gst_cents: 'GST', total_cents: 'Total', description: 'Item', quantity: 'Quantity', unit_price_cents: 'Unit price', amount_cents: 'Amount'};
 const cell = (f, cls = '') => {
   const number = /_cents|quantity/.test(f), about = `data-f="${f}" class="cell ${number ? 'num' : ''} ${cls}" aria-label="${FIELDS[f]}"`;
-  return f === 'description' ? `<textarea rows="1" maxlength="300" ${about}></textarea>`
-    : `<input ${about} maxlength="300" ${f === 'date' ? 'type="date"' : ''} ${number ? 'inputmode="decimal"' : ''} placeholder="${{supplier: 'No supplier', number: 'No number', gst_cents: 'none', total_cents: 'No total'}[f] || ''}" autocomplete="off">`;
+  return f === 'description' || f === 'supplier' ? `<textarea rows="1" maxlength="300" ${about} ${f === 'supplier' ? 'placeholder="No supplier"' : ''}></textarea>`
+    : `<input ${about} maxlength="300" ${f === 'date' ? 'type="date"' : ''} ${number ? 'inputmode="decimal"' : ''} placeholder="${{number: 'No number', gst_cents: 'none', total_cents: 'No total'}[f] || ''}" autocomplete="off">`;
 };
 function shown(f, v) {
   if (v == null) return '';
@@ -181,12 +241,12 @@ function shown(f, v) {
 }
 function build(v) {
   const t = document.createElement('tbody'); t.id = 'inv' + v.id;
-  t.innerHTML = `<tr class="inv" data-path="invoices/${v.id}"><td><div class="head">${cell('supplier')}${cell('total_cents')}</div>
+  t.innerHTML = `<tr class="inv" data-path="invoices/${v.id}"><td colspan="5"><div class="head">${cell('supplier')}${cell('total_cents')}</div>
     <div class="facts">${cell('date')}${cell('number')}<span class="gst">GST${cell('gst_cents')}</span><span class="acts"><button class="link" data-act="addItem" data-id="${v.id}">Add line item</button><button class="link" data-act="photos" data-id="${v.id}">Photos</button><button class="link danger" data-act="remove" data-id="${v.id}">Delete</button></span></div>
     <div class="warn" role="status" hidden></div></td></tr>`;
   return t;
 }
-const itemRow = i => `<tr data-path="line-items/${i.id}"><td class="wide d"></td><td class="wide s"></td><td>${cell('description')}</td><td>${cell('quantity')}</td><td>${cell('unit_price_cents')}</td><td>${cell('amount_cents')}</td><td class="x"><button class="danger" data-act="removeItem" data-id="${i.id}">&times;</button></td></tr>`;
+const itemRow = i => `<tr data-path="line-items/${i.id}"><td>${cell('description')}</td><td>${cell('quantity')}</td><td>${cell('unit_price_cents')}</td><td>${cell('amount_cents')}</td><td class="x"><button class="danger" data-act="removeItem" data-id="${i.id}">&times;</button></td></tr>`;
 // Rows are changed one at a time, so that a line item added or deleted elsewhere leaves the one being typed in alone.
 function matchRows(t, v) {
   const paths = v.items.map(i => 'line-items/' + i.id);
@@ -215,17 +275,20 @@ function fill(t, v) {
     if (c !== typed && c.value !== text) put(c, text);
     c.defaultValue = text;
   }));
-  v.items.forEach((i, n) => t.rows[n + 1].querySelector('.x button').setAttribute('aria-label', `Delete line item ${i.description || 'No description'}`));
-  t.querySelectorAll('td.d').forEach(c => { c.textContent = v.date ? day(v.date) : ''; });
-  t.querySelectorAll('td.s').forEach(c => { c.textContent = v.supplier || ''; });
-  t.rows[0].cells[0].colSpan = laptop.matches ? 7 : 5; // phones have no Date and Supplier columns
+  // Every control says which invoice or line item it belongs to, for screen readers and voice control.
+  const when = v.date ? ', ' + day(v.date) : '', who = (v.supplier || 'No supplier') + when;
+  t.rows[0].querySelectorAll('.cell').forEach(c => c.setAttribute('aria-label', `${FIELDS[c.dataset.f]}, ${who}`));
+  t.rows[0].querySelectorAll('button').forEach(b => b.setAttribute('aria-label', `${b.textContent}, ${who}`));
+  v.items.forEach((i, n) => {
+    const row = t.rows[n + 1], what = (i.description || 'No description') + when;
+    row.querySelectorAll('.cell').forEach(c => c.setAttribute('aria-label', `${FIELDS[c.dataset.f]}, ${c.dataset.f === 'description' ? who : what}`));
+    row.querySelector('.x button').setAttribute('aria-label', `Delete line item ${what}`);
+  });
   const w = t.querySelector('.warn'), text = warning(v);
   if (w.textContent !== text) w.textContent = text;
   w.hidden = !text;
   t.classList.toggle('fresh', v.id === fresh);
 }
-const laptop = matchMedia('(min-width:800px)');
-laptop.addEventListener('change', () => paintSheet());
 function paintSheet() {
   const table = $('#sheet table'), ids = new Set(invoices.map(v => 'inv' + v.id));
   table.querySelectorAll('tbody').forEach(t => { if (!ids.has(t.id)) t.remove(); });
@@ -242,7 +305,7 @@ function paintSheet() {
   table.hidden = !invoices.length; grow();
   const added = blank && $(`[data-path="line-items/${blank}"] .cell`);
   if (added) { blank = null; if (!document.activeElement.matches('.cell')) added.focus(); }
-  $('#sheet .empty').hidden = !!invoices.length;
+  $('#sheet .empty').hidden = !!invoices.length; $('#sheet .hint').hidden = !invoices.length;
   $('#sheet .empty').textContent = 'No invoices yet. Tap New invoice to photograph your first one.';
 }
 // Browsers without field-sizing need help to show a long item name in full.
@@ -276,24 +339,51 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) load
 
 async function commit(c) {
   if (c === typed) typed = null;
-  const old = c.defaultValue, value = c.value;
+  const old = c.defaultValue, value = c.value.replace(/\s*\n\s*/g, ' '); // a pasted name can hold line breaks
   if (value === old && !c.validity.badInput) return;
   if (c.validity.badInput) { put(c, old); return say("That isn't a valid date. The old value is back."); }
+  const path = c.closest('tr').dataset.path, f = c.dataset.f;
   c.defaultValue = value; loads++; // a load already on its way would bring the old value back
-  const save = api(`/api/${c.closest('tr').dataset.path}/${c.dataset.f}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({value})});
+  const save = api(`/api/${path}/${f}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({value})});
   saving = Promise.allSettled([saving, save]).then(() => {});
+  let was;
   try {
-    await save;
+    ({was} = await save);
   } catch (e) {
     if (c !== typed && c.value === value) put(c, old);
     c.defaultValue = old;
     return say(e.message);
   }
+  setChanged($('#sheet').hidden ? null : {path, f, was});
   load(true).catch(e => say(e.message));
+}
+// One step of undo. The server says what the edit replaced, because an earlier edit may not be on the page yet.
+let changed = null;
+function setChanged(x) {
+  changed = x; $('#changed').hidden = !x;
+  if (!x) return;
+  $('#toast').hidden = true;
+  const old = oldText(x);
+  $('#changed span').textContent = `${FIELDS[x.f]} saved.${old ? ` It was ${old.length > 60 ? old.slice(0, 60) + '...' : old}.` : ''}`;
+  $('#changed [data-act=changeBack]').hidden = x.f === 'amount_cents' && !old; // Docket never lets an amount be cleared
+}
+const oldText = ({f, was}) => f === 'date' && was.date ? day(was.date) : shown(f, was[f]);
+async function changeBack() {
+  await saving;
+  if (!changed) return;
+  const {path, f, was} = changed, text = oldText(changed);
+  const patch = (f, value) => api(`/api/${path}/${f}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({value})});
+  await patch(f, shown(f, was[f]));
+  // A new quantity or price can change the amount, so put the old amount back too.
+  if (/quantity|unit_price/.test(f) && was.amount_cents != null) await patch('amount_cents', shown('amount_cents', was.amount_cents));
+  setChanged(null); await load(true); land(rowSpot(path, f));
+  say(text ? `${FIELDS[f]} is back to ${text.length > 60 ? text.slice(0, 60) + '...' : text}.` : `${FIELDS[f]} is blank again.`);
 }
 $('#sheet').addEventListener('input', e => { typed = e.target; });
 $('#sheet').addEventListener('focusout', e => { if (e.target.matches('.cell')) commit(e.target); });
 $('#sheet').addEventListener('keydown', e => {
+  // Undo with the keyboard, unless there is unsaved typing for the browser to undo first.
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && changed && !typed) { e.preventDefault(); $('#changed [data-act=changeBack]:not([hidden])')?.click(); return; }
   if (!e.target.matches('.cell')) return;
   if (e.key === 'Enter') { e.preventDefault(); commit(e.target); }
   if (e.key === 'Escape') { typed = null; put(e.target, e.target.defaultValue); }
@@ -301,27 +391,41 @@ $('#sheet').addEventListener('keydown', e => {
 
 // ---------- new invoice ----------
 const online = window.onlineDemo; // set by online/boot.js in the online demo, missing on the laptop
-let pages = [], reading = false, problem = '', duplicate = null;
+let pages = [], reading = false, problem = '', duplicate = null, leaving = false;
+function paintNew() { $('#new').innerHTML = reading ? '<span class="spin"></span>Reading' : pages.length ? 'Finish invoice' : 'New invoice'; }
 function paintCapture() {
+  drawCapture();
+  const d = $('#capture');
+  if (d.open && lost()) (reading || duplicate ? d.querySelector('h2') : d.querySelector('[data-act=done]:enabled') || d.querySelector('input')).focus();
+}
+function drawCapture() {
+  paintNew();
   const d = $('#capture'), full = pages.length >= 5;
-  if (duplicate) {
+  if (leaving) {
+    d.innerHTML = `<h2 id="capture-title" tabindex="-1">Discard ${plural(pages.length, 'page')}?</h2><p>You'd have to photograph ${pages.length === 1 ? 'it' : 'them'} again.</p>
+      <div class="row"><button class="pri red" data-act="discard">Discard</button><button class="sec" data-act="stay">Keep ${pages.length === 1 ? 'it' : 'them'}</button></div>`;
+    return $('#capture [data-act=stay]').focus();
+  }
+  if (duplicate && !reading) {
     const v = duplicate;
-    d.innerHTML = `<h2 id="capture-title">You already have this one</h2><p>${esc([v.supplier || 'No supplier', v.number, v.date && day(v.date), v.total != null && money(Math.round(v.total * 100))].filter(Boolean).join(', '))}. It hasn't been added.</p>
+    d.innerHTML = `<h2 id="capture-title" tabindex="-1">You already have this one</h2><p>${esc([v.supplier || 'No supplier', v.number, v.date && day(v.date), v.total != null && money(Math.round(v.total * 100))].filter(Boolean).join(', '))}. It hasn't been added.</p>
       ${problem ? `<p id="error" role="alert">${esc(problem)}</p>` : ''}
-      <div class="row"><button class="pri" data-act="close" ${reading ? 'disabled' : ''} autofocus>Leave it out</button><button class="sec" data-act="anyway" ${reading ? 'disabled' : ''}>Add anyway</button></div>`;
+      <div class="row"><button class="pri" data-act="close" autofocus>Leave it out</button><button class="sec" data-act="anyway">Add anyway</button></div>`;
     return;
   }
-  d.innerHTML = `<h2 id="capture-title">New invoice</h2>
-    ${reading ? '<p class="row" style="flex-wrap:nowrap" role="status"><span class="spin"></span>Reading the invoice. This can take a minute.</p>' : `<p class="soft">${pages.length ? `${plural(pages.length, 'page')} of up to 5.` : 'Photograph each page of one invoice, then tap Done.'}</p>`}
+  d.innerHTML = `<h2 id="capture-title" tabindex="-1">New invoice</h2>
+    ${reading ? `<p class="row" style="flex-wrap:nowrap" role="status"><span class="spin"></span>${duplicate ? 'Adding the invoice.' : 'Reading the invoice. This can take a minute.'}</p>` : `<p class="soft">${pages.length ? `${plural(pages.length, 'page')} of up to 5.` : 'Photograph each page of one invoice, then tap Done.'}</p>`}
     ${problem ? `<p id="error" role="alert">${esc(problem)}</p>` : ''}
     <div class="thumbs">${pages.map((p, n) => `<div><img src="${p.url}" alt="Page ${n + 1}">${reading ? `Page ${n + 1}` : `<button class="link danger" data-act="drop" data-id="${n}" aria-label="Remove page ${n + 1}">Remove</button>`}</div>`).join('')}</div>
-    ${reading ? '' : `${full ? '' : `<div class="row" style="margin-bottom:14px"><label class="button sec">Take photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label><label class="button sec">Choose photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple></label>${online && !pages.length ? '<button class="sec" data-act="sample">Use a sample photo</button>' : ''}</div>`}
-    <div class="row"><button class="pri" data-act="done" ${pages.length ? '' : 'disabled'}>Done</button><button class="sec" data-act="close">Cancel</button></div>`}`;
+    ${reading ? '<div class="row"><button class="sec" data-act="close">Keep working</button></div>' : `${full ? '' : `<div class="row" style="margin-bottom:14px"><label class="button sec">Take photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label><label class="button sec">Choose photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple></label>${online && !pages.length ? '<button class="sec" data-act="sample">Use a sample photo</button>' : ''}</div>`}
+    <div class="row"><button class="pri" data-act="done" ${pages.length ? '' : 'disabled'}>Done</button><button class="sec" data-act="leave">Cancel</button></div>`}`;
 }
-function clearCapture() { pages.forEach(p => URL.revokeObjectURL(p.url)); pages = []; duplicate = null; problem = ''; }
-$('#new').addEventListener('click', () => { if (!reading) clearCapture(); $('#toast').hidden = true; paintCapture(); $('#capture').showModal(); });
-$('#capture').addEventListener('cancel', e => { if (reading) e.preventDefault(); });
-$('#capture').addEventListener('close', () => { if (!reading) clearCapture(); });
+function clearCapture() { pages.forEach(p => URL.revokeObjectURL(p.url)); pages = []; duplicate = null; problem = ''; leaving = false; paintNew(); }
+$('#new').addEventListener('click', () => { $('#toast').hidden = true; paintCapture(); $('#capture').showModal(); });
+const leave = on => { leaving = on; paintCapture(); if (!on) $('#capture [data-act=leave]').focus(); };
+$('#capture').addEventListener('cancel', e => { if (!reading && !duplicate && pages.length) { e.preventDefault(); leave(!leaving); } });
+// Browsers let a second Escape close a dialog whatever the page says. The photos stay, and the button says Finish invoice.
+$('#capture').addEventListener('close', () => { leaving = false; if (!reading && (duplicate || !pages.length)) clearCapture(); });
 $('#capture').addEventListener('change', e => {
   const files = [...e.target.files], room = 5 - pages.length;
   problem = files.length > room ? `An invoice takes up to 5 pages, so ${plural(files.length - room, 'photo')} didn't fit.` : '';
@@ -337,18 +441,18 @@ async function send(again) {
   let result;
   try { result = await api('/api/invoices', {method: 'POST', body: form}); } catch (e) { problem = e.message; }
   reading = false;
+  const watching = $('#capture').open; // the owner may have gone back to work, so don't move them
   if (!result || !result.added) {
     if (result) duplicate = result.reading;
     paintCapture();
-    if (!$('#capture').open) $('#capture').showModal();
+    if (!watching) say(`${problem || "You already have that invoice, so it hasn't been added."} Tap Finish invoice to continue.`);
     return;
   }
   $('#capture').close(); clearCapture();
-  fresh = result.added; setUndo(null); show('sheet');
+  fresh = result.added; if (watching) { setUndo(null); setChanged(null); show('sheet'); }
   try { await load(true); } catch (e) { return say(e.message); }
-  $('main').scrollTop = 0;
   const v = invoices.find(x => x.id === fresh);
-  document.getElementById('inv' + fresh)?.scrollIntoView({block: 'center'});
+  if (watching) document.getElementById('inv' + fresh)?.scrollIntoView({block: 'center'});
   if (!v) say('Invoice added.');
   else say(`Added ${plural(v.items.length, 'line item')} from ${v.supplier || 'an unnamed supplier'}${v.total_cents == null ? '' : `, ${money(v.total_cents)}`}.${v.adds_up ? '' : " The numbers don't add up, so check them."}`);
 }
@@ -360,7 +464,7 @@ const title = v => esc([v.supplier || 'No supplier', v.date && day(v.date), v.to
 function setUndo(v) {
   $('#toast').hidden = true;
   $('#undo').hidden = !v;
-  $('#undo').innerHTML = v ? `<span>Deleted ${title(v)}.</span><span><button data-act="restore" data-id="${v.id}">Undo</button><button data-act="dismiss" aria-label="Dismiss">Close</button></span>` : '';
+  $('#undo').innerHTML = v ? `<span>Deleted ${title(v)}.</span><span><button data-act="restore" data-id="${v.id}">Undo</button><button data-act="dismiss">Close</button></span>` : '';
 }
 // A double tap counts once. Its second tap can come after the work is done, so the button waits 400 ms at least.
 async function once(b, work) {
@@ -372,6 +476,9 @@ async function once(b, work) {
 const ACT = {
   close: (_, b) => b.closest('dialog').close(),
   drop: id => { URL.revokeObjectURL(pages[id].url); pages.splice(id, 1); problem = ''; paintCapture(); },
+  leave: (_, b) => pages.length ? leave(true) : b.closest('dialog').close(),
+  stay: () => leave(false),
+  discard: () => { clearCapture(); $('#capture').close(); },
   done: () => send(), anyway: () => send(duplicate),
   sample: (_, b) => once(b, async () => {
     const file = await online.sample();
@@ -390,7 +497,7 @@ const ACT = {
     dialog(`<h2>Delete this invoice?</h2><p>${title(v)}. It leaves the sheet, analytics and answers. You can bring it back with Undo.</p>
       <div class="row"><button class="pri red" data-act="confirm" data-id="${v.id}">Delete invoice</button><button class="sec" data-act="close">Keep it</button></div>`);
   },
-  confirm: async id => { const v = find(id); $('#dlg').close(); await api('/api/invoices/' + id, {method: 'DELETE'}); setUndo(v); await load(true); },
+  confirm: async id => { const v = find(id); $('#dlg').close(); setChanged(null); await api('/api/invoices/' + id, {method: 'DELETE'}); setUndo(v); await load(true); land($('#undo button')); },
   addItem: (id, b) => once(b, async () => { blank = (await api(`/api/invoices/${id}/line-items`, {method: 'POST'})).added; await load(true); }),
   removeItem: async (id, b) => {
     const add = b.closest('tbody').querySelector('[data-act=addItem]');
@@ -402,9 +509,11 @@ const ACT = {
     // The dialog gives focus back to this button, unless the row went while it was open.
     $('#dlg').addEventListener('close', () => { if (!b.isConnected) (add.isConnected ? add : $('#new')).focus({preventScroll: true}); }, {once: true});
   },
-  confirmItem: async id => { $('#dlg').close(); await api('/api/line-items/' + id, {method: 'DELETE'}); await load(true); },
-  restore: async id => { await api(`/api/invoices/${id}/restore`, {method: 'POST'}); setUndo(null); fresh = +id; await load(true); say('The invoice is back.'); },
-  dismiss: () => setUndo(null),
+  confirmItem: async id => { $('#dlg').close(); setChanged(null); await api('/api/line-items/' + id, {method: 'DELETE'}); await load(true); },
+  restore: async id => { await api(`/api/invoices/${id}/restore`, {method: 'POST'}); setUndo(null); fresh = +id; await load(true); land(rowSpot('invoices/' + id)); say('The invoice is back.'); },
+  dismiss: () => { setUndo(null); land($('#new')); },
+  changeBack: (_, b) => once(b, changeBack),
+  keepChange: () => { const {path, f} = changed; setChanged(null); land(rowSpot(path, f)); },
   month: id => { picked = id; paintAnalytics(); $(`.months [data-id="${id}"]`).focus(); },
   question: id => ask(id),
 };
@@ -414,6 +523,7 @@ document.addEventListener('click', async e => {
   if (b) try { await ACT[b.dataset.act](b.dataset.id, b); } catch (error) { say(error.message); }
 });
 function show(tab) {
+  if (tab !== 'sheet') setChanged(null);
   $all('main>section').forEach(s => { s.hidden = s.id !== tab; });
   $all('[data-tab]').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('#csv').hidden = tab !== 'sheet'; grow();
@@ -430,8 +540,11 @@ function paintAnalytics() {
   if (!months.length) { box.innerHTML = `<p class="empty">Add an invoice to see where your money goes.</p>${missing}`; return; }
   const m = months.find(x => x.month === picked) || months.at(-1), max = Math.max(...months.map(x => x.cents), 1);
   const left = $('.months')?.scrollLeft, open = $('#analytics details')?.open, biggest = m.items[0]?.cents || 1;
-  box.innerHTML = `<div class="page two"><div><p class="say">Tap a month to see where the money went.</p>${missing}
-    <div class="months">${months.map(x => `<button data-act="month" data-id="${x.month}" aria-pressed="${x === m}"><b>${dollars(x.cents)}</b><i style="height:${Math.max(x.cents, 0) / max * 56}%"></i><span>${month(x.month)}</span><span class="soft small">${x.month >= thisMonth() ? 'so far' : '&nbsp;'}</span></button>`).join('')}</div></div>
+  const soFar = m.month >= thisMonth(), before = months[months.indexOf(m) - 1], change = before && (Math.round(m.cents / 100) - Math.round(before.cents / 100)) * 100; // from the rounded figures on the page, so they agree
+  // A month that isn't over can't be fairly called more or less than a whole one.
+  const compared = !before ? 'Your first month in Docket.' : soFar ? `All of ${month(before.month)} came to ${dollars(before.cents)}.` : change ? `${dollars(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than ${month(before.month)}.` : `The same as ${month(before.month)}.`;
+  box.innerHTML = `<div class="page two"><div class="lead"><p class="soft">Spent in ${month(m.month)}${soFar ? ' so far' : ''}</p><p class="big">${dollars(m.cents)}</p><p class="soft">${compared}</p>${missing}
+    <div class="months">${months.map(x => `<button data-act="month" data-id="${x.month}" aria-pressed="${x === m}"><b>${dollars(x.cents)}</b><i style="height:${Math.max(x.cents, 0) / max * 56}%"></i><span>${month(x.month)}</span><span class="soft small">${x.month >= thisMonth() ? 'so far' : '&nbsp;'}</span></button>`).join('')}</div><p class="soft small tip">Tap a month to see where the money went.</p></div>
     <div><section class="card"><h2>Who you paid in ${month(m.month)}</h2>${bars(m.suppliers)}</section>
     <section class="card"><h2>What you spent most on</h2>${bars(m.items.slice(0, 5), biggest)}${m.items.length > 5 ? `<details ${open ? 'open' : ''}><summary>Show the top 10</summary>${bars(m.items.slice(5), biggest)}</details>` : ''}</section>
     <section class="card"><h2>What got dearer in ${month(m.month)}</h2>${m.rises.map(r => `<div class="up"><div>${esc(r.name)}<div class="soft small">${esc(r.supplier || 'No supplier')}, ${day(r.date)}</div></div><b>${money(r.old_cents)} to ${money(r.new_cents)}</b></div>`).join('') || `<p class="soft">${months.length > 1 ? 'Nothing.' : 'Nothing yet. Docket compares each price with the invoice before it.'}</p>`}</section></div></div>`;
@@ -451,14 +564,14 @@ const answerCell = (c, v) => v == null ? '' : typeof v === 'number' && /price|am
 const behind = r => r && r.rows.length ? `<details><summary>${r.more ? `Show the first ${r.rows.length} rows behind this` : `Show the ${plural(r.rows.length, 'row')} behind this`}</summary><div class="behind" tabindex="0"><table><tr>${r.columns.map(c => `<th>${heading(c)}</th>`).join('')}</tr>${r.rows.map(row => `<tr>${row.map((v, n) => `<td class="${typeof v === 'number' ? 'num' : ''}">${answerCell(r.columns[n], v)}</td>`).join('')}</tr>`).join('')}</table></div></details>` : '';
 async function ask(question) {
   if (thinking || !question) return;
-  thinking = true; $('#ask form button').disabled = true;
+  thinking = true; $('#ask form button').setAttribute('aria-disabled', true);
   bubble('me', esc(question));
   const dots = bubble('dots', '<i></i><i></i><i></i>'); dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', 'Docket is working it out');
   let html;
   try { const a = await api('/api/ask', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({question})}); html = esc(a.answer) + behind(a.rows); }
   catch (e) { html = esc(e.message); }
   dots.remove(); bubble('', html);
-  thinking = false; $('#ask form button').disabled = false;
+  thinking = false; $('#ask form button').removeAttribute('aria-disabled');
 }
 $('#ask form').addEventListener('submit', e => { e.preventDefault(); const q = $('#ask input'), text = q.value.trim(); if (thinking || !text) return; q.value = ''; ask(text); });
 

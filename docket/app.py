@@ -121,17 +121,20 @@ def parse(field: str, text: str):
 
 @app.patch("/api/invoices/{invoice_id}/{field}")
 def edit_invoice(invoice_id: int, field: InvoiceField, edit: Edit):
+    """Save one value. Undo needs `was`, the invoice before the edit."""
     value = parse(field, edit.value)
     with db.connect() as conn:
-        if not conn.execute("SELECT 1 FROM invoices WHERE id = ?", (invoice_id,)).fetchone():
+        old = conn.execute("SELECT * FROM invoices WHERE id = ?", (invoice_id,)).fetchone()
+        if not old:
             raise HTTPException(404, "That invoice was deleted.")
         conn.execute(f"UPDATE stored_invoice SET {field} = ? WHERE id = ?", (value, invoice_id))
         db.check_sums(conn, invoice_id)
-    return {"ok": True}
+    return {"was": dict(old)}
 
 
 @app.patch("/api/line-items/{item_id}/{field}")
 def edit_line_item(item_id: int, field: ItemField, edit: Edit):
+    """Save one value. Undo needs `was`, the line item before the edit, because its amount can change too."""
     value = parse(field, edit.value)
     with db.connect() as conn:
         old = conn.execute("SELECT * FROM line_items WHERE id = ?", (item_id,)).fetchone()
@@ -149,7 +152,7 @@ def edit_line_item(item_id: int, field: ItemField, edit: Edit):
             if amount is not None and old["amount_cents"] in (None, agreed):
                 conn.execute("UPDATE stored_line_item SET amount_cents = ? WHERE id = ?", (amount, item_id))
         db.check_sums(conn, old["invoice_id"])
-    return {"ok": True}
+    return {"was": dict(old)}
 
 
 @app.post("/api/invoices/{invoice_id}/line-items")

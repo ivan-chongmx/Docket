@@ -17,6 +17,7 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 - List or total invoices through the `invoices` and `line_items` views, never the `stored_` tables. Only saving, deleting and the demo reset touch those. The `invoices` view is the one place that leaves out deleted invoices.
 - Deleting a line item is permanent. Its id is never used again, so an old page can't change a newer line item. `PRAGMA user_version` holds the highest deleted id. Save line items through `db.add_line_item`.
 - The owner can't clear a line item's amount. Docket works it out again from the quantity and unit price, or refuses if either is missing. A new line item, or one the AI read without an amount, still starts blank.
+- Saving an edit returns `was`, the invoice or line item before it. The page keeps the last one for a single step of Undo, which saves the old value back. After a quantity or unit price it also saves the old amount back.
 - Money is whole cents in the database. A reading and the question views use dollars.
 - Every model call goes through `ai.complete`. Tests replace only that.
 - The model writes SQL for a question. `db.run_query` runs it read-only, one statement, with time and row limits.
@@ -38,6 +39,8 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 - `boot.js` fixes the Pyodide version. The FastAPI packages come from PyPI at the versions in `uv.lock`, without checking what they depend on. Pydantic and openai are Pyodide's older versions. After changing `uv.lock` or the Pyodide version, open the demo and use every tab.
 - The demo's notice links to the README's `#results` section. Change `boot.js` if that heading changes.
 - The page has no framework or build step. Invoice text goes in through `.value`, `.textContent` or `esc()`.
+- The owner can close the New invoice dialog while Docket reads. The photos stay in the page until the invoice is added or they are discarded, and the header button says "Reading" or "Finish invoice".
+- In `page.html`, the tabs and the messages come before `<main>`, so the keyboard reaches them without passing every box in the sheet. `fill()` names each control after its invoice or line item. When a button removes itself, `land()` moves the keyboard focus somewhere useful.
 
 ## Known problems
 
@@ -46,7 +49,9 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 - Photos are sent to the AI at full size. Some services refuse large requests.
 - Every open page asks for the whole sheet every 3 seconds.
 - The online demo needs both jsdelivr and PyPI to be up. The page freezes for a few seconds while it loads, longer on a slow phone.
-- `prototype/` is throwaway.
+- Undo can't blank an amount. If an edit made Docket work out a blank amount, Undo puts the quantity or price back but leaves the amount.
+- A message about a refused value disappears after 6 seconds, and Windows high contrast hides the chart bars.
+- `prototype/` is throwaway. `page.html` now has the design in `round-3.html`.
 
 ## Agent skills
 
