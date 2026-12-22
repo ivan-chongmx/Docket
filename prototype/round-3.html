@@ -49,7 +49,7 @@ h1,h2,p{margin:0} h1,h2{font-size:18px;line-height:1.3} h2{font-weight:600}
 .link{padding:8px;color:var(--soft);font-size:13px;font-weight:600;text-decoration:none}
 .link:active{background:var(--line)}
 
-button:disabled,button:disabled:hover{background:var(--line);border-color:transparent;color:var(--soft);cursor:default}
+button:is(:disabled,[aria-disabled=true]),button:is(:disabled,[aria-disabled=true]):hover{background:var(--line);border-color:transparent;color:var(--soft);cursor:default}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .between{justify-content:space-between}
 .spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:s .8s linear infinite;flex:none}
 @keyframes s{to{transform:rotate(1turn)}}
@@ -59,7 +59,10 @@ button:disabled,button:disabled:hover{background:var(--line);border-color:transp
 header{grid-area:top;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
 header .link{color:var(--acc)}
 #demo{grid-area:demo;background:var(--warn-bg);color:var(--warn-ink);font-size:13px;padding:8px 16px}
-main{grid-area:main;min-height:0;overflow:auto;overscroll-behavior:contain;isolation:isolate}
+main{grid-area:main;min-height:0;overflow:auto;overscroll-behavior:contain;isolation:isolate;scroll-padding:48px 0 calc(var(--notes,0px) + 32px)} /* keeps the focused box clear of the headings and messages */
+main:has(>#ask:not([hidden])){scroll-padding-bottom:180px}
+#sheet{padding-bottom:var(--notes,0px)}
+[tabindex="-1"]:focus{outline:none}
 nav{grid-area:nav;display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{border:0;border-radius:0;padding:12px 4px;color:var(--soft);font-weight:600;border-top:3px solid transparent}
 nav button:active{background:var(--line)}
@@ -78,12 +81,14 @@ col.q{width:48px} col.p{width:68px} col.a{width:84px} col.x{width:36px}
 .x button:focus-visible{outline-offset:-2px}
 .cell{display:block;width:100%;min-width:0;margin:0;border:0;background:none;padding:8px;border-radius:4px;text-overflow:ellipsis;resize:none;overflow:hidden;field-sizing:content;line-height:1.4;transition:background-color 150ms ease-out}
 input.cell{field-sizing:fixed}
+.cell::placeholder{color:var(--soft);opacity:1}
+textarea.cell{overflow-wrap:anywhere}
  .cell:focus{background:var(--raised);outline-offset:-2px!important}
 .cell.num{text-align:right}
 .inv td{padding:24px 0 8px;border-bottom-color:var(--edge)}
 tbody+tbody .inv td{padding-top:32px}
 .fresh td{background:var(--tint)}
-.inv .head{display:flex;gap:4px;padding-right:36px} /* the total sits above the amounts */
+.inv .head{display:flex;align-items:start;gap:4px;padding-right:36px} /* the total sits above the amounts */
 .inv .head .cell{font-size:18px;font-weight:650;padding-block:4px} .inv .head .num{width:112px;flex:none}
 .inv .facts{display:flex;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--soft)}
 .inv .facts .cell{width:auto;padding:4px 8px} .inv .facts [data-f=number]{width:112px} .inv .facts [data-f=gst_cents]{width:92px;text-align:left} .gst{display:flex;align-items:center;padding-left:8px}
@@ -169,6 +174,8 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
   <div class="row"><a class="button link" id="csv" href="/api/sheet.csv" download>Download</a><button class="pri" id="new">New invoice</button></div>
 </header>
 <div id="demo" hidden>Demo mode. Photos aren't read yet, so each one adds the same made-up invoice.</div>
+<nav aria-label="Pages"><button data-tab="sheet" aria-current="page">Sheet</button><button data-tab="analytics">Analytics</button><button data-tab="ask">Ask</button></nav>
+<div id="notes"><div id="undo" role="status" hidden></div><div id="changed" role="status" hidden><span></span><span><button data-act="changeBack" aria-keyshortcuts="Control+Z Meta+Z">Undo</button><button data-act="keepChange">Close</button></span></div><div id="toast" role="status" hidden></div></div>
 <main>
   <section id="sheet" aria-label="Sheet">
     <p class="hint soft small" hidden>Tap any value to correct it.</p>
@@ -183,8 +190,6 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
       <form><input aria-label="Your question" placeholder="Type a question" autocomplete="off" maxlength="500"><button class="pri">Ask</button></form></div>
   </section>
 </main>
-<nav aria-label="Pages"><button data-tab="sheet" aria-current="page">Sheet</button><button data-tab="analytics">Analytics</button><button data-tab="ask">Ask</button></nav>
-<div id="notes"><div id="undo" role="status" hidden></div><div id="changed" role="status" hidden><span></span><span><button data-act="changeBack">Undo</button><button data-act="keepChange" aria-label="Dismiss">Close</button></span></div><div id="toast" role="status" hidden></div></div>
 <dialog id="capture" aria-labelledby="capture-title"></dialog>
 <dialog id="dlg"></dialog>
 
@@ -307,6 +312,19 @@ async function api(path, options) {
   if (!r.ok) throw Error(typeof body.detail === 'string' ? body.detail : 'Something went wrong. Nothing was saved.');
   return body;
 }
+// When the button just used has gone, the browser drops focus to the top of the page. Put it somewhere useful.
+const lost = () => document.activeElement === document.body || !document.activeElement.getClientRects().length; // a hidden button keeps focus for a moment
+function land(el) {
+  if (lost()) el?.focus();
+  if (lost()) $('[data-tab][aria-current]').focus();
+}
+// Focusing a box on a phone would open the keyboard, so land on a button there.
+const rowSpot = (path, f) => { const row = $(`[data-path="${path}"]`); return matchMedia('(hover:hover)').matches && f ? row?.querySelector(`[data-f="${f}"]`) : row?.closest('tbody').querySelector('[data-act=addItem]'); };
+new ResizeObserver(([e]) => {
+  const h = e.contentRect.height, at = document.activeElement;
+  document.documentElement.style.setProperty('--notes', h ? h + 'px' : '0px');
+  if (h && at.closest('#sheet')) at.scrollIntoView({block: 'nearest'});
+}).observe($('#notes'));
 let toastTimer;
 function say(text) {
   $('#toast').textContent = text; $('#toast').hidden = false;
@@ -320,8 +338,8 @@ let blank = null; // the line item just added, until its row is painted and gets
 const FIELDS = {supplier: 'Supplier', number: 'Invoice number', date: 'Date', gst_cents: 'GST', total_cents: 'Total', description: 'Item', quantity: 'Quantity', unit_price_cents: 'Unit price', amount_cents: 'Amount'};
 const cell = (f, cls = '') => {
   const number = /_cents|quantity/.test(f), about = `data-f="${f}" class="cell ${number ? 'num' : ''} ${cls}" aria-label="${FIELDS[f]}"`;
-  return f === 'description' ? `<textarea rows="1" maxlength="300" ${about}></textarea>`
-    : `<input ${about} maxlength="300" ${f === 'date' ? 'type="date"' : ''} ${number ? 'inputmode="decimal"' : ''} placeholder="${{supplier: 'No supplier', number: 'No number', gst_cents: 'none', total_cents: 'No total'}[f] || ''}" autocomplete="off">`;
+  return f === 'description' || f === 'supplier' ? `<textarea rows="1" maxlength="300" ${about} ${f === 'supplier' ? 'placeholder="No supplier"' : ''}></textarea>`
+    : `<input ${about} maxlength="300" ${f === 'date' ? 'type="date"' : ''} ${number ? 'inputmode="decimal"' : ''} placeholder="${{number: 'No number', gst_cents: 'none', total_cents: 'No total'}[f] || ''}" autocomplete="off">`;
 };
 function shown(f, v) {
   if (v == null) return '';
@@ -364,7 +382,15 @@ function fill(t, v) {
     if (c !== typed && c.value !== text) put(c, text);
     c.defaultValue = text;
   }));
-  v.items.forEach((i, n) => t.rows[n + 1].querySelector('.x button').setAttribute('aria-label', `Delete line item ${i.description || 'No description'}`));
+  // Every control says which invoice or line item it belongs to, for screen readers and voice control.
+  const when = v.date ? ', ' + day(v.date) : '', who = (v.supplier || 'No supplier') + when;
+  t.rows[0].querySelectorAll('.cell').forEach(c => c.setAttribute('aria-label', `${FIELDS[c.dataset.f]}, ${who}`));
+  t.rows[0].querySelectorAll('button').forEach(b => b.setAttribute('aria-label', `${b.textContent}, ${who}`));
+  v.items.forEach((i, n) => {
+    const row = t.rows[n + 1], what = (i.description || 'No description') + when;
+    row.querySelectorAll('.cell').forEach(c => c.setAttribute('aria-label', `${FIELDS[c.dataset.f]}, ${c.dataset.f === 'description' ? who : what}`));
+    row.querySelector('.x button').setAttribute('aria-label', `Delete line item ${what}`);
+  });
   const w = t.querySelector('.warn'), text = warning(v);
   if (w.textContent !== text) w.textContent = text;
   w.hidden = !text;
@@ -420,7 +446,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) load
 
 async function commit(c) {
   if (c === typed) typed = null;
-  const old = c.defaultValue, value = c.value;
+  const old = c.defaultValue, value = c.value.replace(/\s*\n\s*/g, ' '); // a pasted name can hold line breaks
   if (value === old && !c.validity.badInput) return;
   if (c.validity.badInput) { put(c, old); return say("That isn't a valid date. The old value is back."); }
   const path = c.closest('tr').dataset.path, f = c.dataset.f;
@@ -457,12 +483,14 @@ async function changeBack() {
   await patch(f, shown(f, was[f]));
   // A new quantity or price can change the amount, so put the old amount back too.
   if (/quantity|unit_price/.test(f) && was.amount_cents != null) await patch('amount_cents', shown('amount_cents', was.amount_cents));
-  setChanged(null); await load(true);
+  setChanged(null); await load(true); land(rowSpot(path, f));
   say(text ? `${FIELDS[f]} is back to ${text.length > 60 ? text.slice(0, 60) + '...' : text}.` : `${FIELDS[f]} is blank again.`);
 }
 $('#sheet').addEventListener('input', e => { typed = e.target; });
 $('#sheet').addEventListener('focusout', e => { if (e.target.matches('.cell')) commit(e.target); });
 $('#sheet').addEventListener('keydown', e => {
+  // Undo with the keyboard, unless there is unsaved typing for the browser to undo first.
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && changed && !typed) { e.preventDefault(); $('#changed [data-act=changeBack]:not([hidden])')?.click(); return; }
   if (!e.target.matches('.cell')) return;
   if (e.key === 'Enter') { e.preventDefault(); commit(e.target); }
   if (e.key === 'Escape') { typed = null; put(e.target, e.target.defaultValue); }
@@ -473,21 +501,26 @@ const online = window.onlineDemo; // set by online/boot.js in the online demo, m
 let pages = [], reading = false, problem = '', duplicate = null, leaving = false;
 function paintNew() { $('#new').innerHTML = reading ? '<span class="spin"></span>Reading' : pages.length ? 'Finish invoice' : 'New invoice'; }
 function paintCapture() {
+  drawCapture();
+  const d = $('#capture');
+  if (d.open && lost()) (reading || duplicate ? d.querySelector('h2') : d.querySelector('[data-act=done]:enabled') || d.querySelector('input')).focus();
+}
+function drawCapture() {
   paintNew();
   const d = $('#capture'), full = pages.length >= 5;
   if (leaving) {
-    d.innerHTML = `<h2 id="capture-title">Discard ${plural(pages.length, 'page')}?</h2><p>You'd have to photograph ${pages.length === 1 ? 'it' : 'them'} again.</p>
+    d.innerHTML = `<h2 id="capture-title" tabindex="-1">Discard ${plural(pages.length, 'page')}?</h2><p>You'd have to photograph ${pages.length === 1 ? 'it' : 'them'} again.</p>
       <div class="row"><button class="pri red" data-act="discard">Discard</button><button class="sec" data-act="stay">Keep ${pages.length === 1 ? 'it' : 'them'}</button></div>`;
     return $('#capture [data-act=stay]').focus();
   }
   if (duplicate && !reading) {
     const v = duplicate;
-    d.innerHTML = `<h2 id="capture-title">You already have this one</h2><p>${esc([v.supplier || 'No supplier', v.number, v.date && day(v.date), v.total != null && money(Math.round(v.total * 100))].filter(Boolean).join(', '))}. It hasn't been added.</p>
+    d.innerHTML = `<h2 id="capture-title" tabindex="-1">You already have this one</h2><p>${esc([v.supplier || 'No supplier', v.number, v.date && day(v.date), v.total != null && money(Math.round(v.total * 100))].filter(Boolean).join(', '))}. It hasn't been added.</p>
       ${problem ? `<p id="error" role="alert">${esc(problem)}</p>` : ''}
       <div class="row"><button class="pri" data-act="close" autofocus>Leave it out</button><button class="sec" data-act="anyway">Add anyway</button></div>`;
     return;
   }
-  d.innerHTML = `<h2 id="capture-title">New invoice</h2>
+  d.innerHTML = `<h2 id="capture-title" tabindex="-1">New invoice</h2>
     ${reading ? `<p class="row" style="flex-wrap:nowrap" role="status"><span class="spin"></span>${duplicate ? 'Adding the invoice.' : 'Reading the invoice. This can take a minute.'}</p>` : `<p class="soft">${pages.length ? `${plural(pages.length, 'page')} of up to 5.` : 'Photograph each page of one invoice, then tap Done.'}</p>`}
     ${problem ? `<p id="error" role="alert">${esc(problem)}</p>` : ''}
     <div class="thumbs">${pages.map((p, n) => `<div><img src="${p.url}" alt="Page ${n + 1}">${reading ? `Page ${n + 1}` : `<button class="link danger" data-act="drop" data-id="${n}" aria-label="Remove page ${n + 1}">Remove</button>`}</div>`).join('')}</div>
@@ -538,7 +571,7 @@ const title = v => esc([v.supplier || 'No supplier', v.date && day(v.date), v.to
 function setUndo(v) {
   $('#toast').hidden = true;
   $('#undo').hidden = !v;
-  $('#undo').innerHTML = v ? `<span>Deleted ${title(v)}.</span><span><button data-act="restore" data-id="${v.id}">Undo</button><button data-act="dismiss" aria-label="Dismiss">Close</button></span>` : '';
+  $('#undo').innerHTML = v ? `<span>Deleted ${title(v)}.</span><span><button data-act="restore" data-id="${v.id}">Undo</button><button data-act="dismiss">Close</button></span>` : '';
 }
 // A double tap counts once. Its second tap can come after the work is done, so the button waits 400 ms at least.
 async function once(b, work) {
@@ -571,7 +604,7 @@ const ACT = {
     dialog(`<h2>Delete this invoice?</h2><p>${title(v)}. It leaves the sheet, analytics and answers. You can bring it back with Undo.</p>
       <div class="row"><button class="pri red" data-act="confirm" data-id="${v.id}">Delete invoice</button><button class="sec" data-act="close">Keep it</button></div>`);
   },
-  confirm: async id => { const v = find(id); $('#dlg').close(); setChanged(null); await api('/api/invoices/' + id, {method: 'DELETE'}); setUndo(v); await load(true); },
+  confirm: async id => { const v = find(id); $('#dlg').close(); setChanged(null); await api('/api/invoices/' + id, {method: 'DELETE'}); setUndo(v); await load(true); land($('#undo button')); },
   addItem: (id, b) => once(b, async () => { blank = (await api(`/api/invoices/${id}/line-items`, {method: 'POST'})).added; await load(true); }),
   removeItem: async (id, b) => {
     const add = b.closest('tbody').querySelector('[data-act=addItem]');
@@ -584,10 +617,10 @@ const ACT = {
     $('#dlg').addEventListener('close', () => { if (!b.isConnected) (add.isConnected ? add : $('#new')).focus({preventScroll: true}); }, {once: true});
   },
   confirmItem: async id => { $('#dlg').close(); setChanged(null); await api('/api/line-items/' + id, {method: 'DELETE'}); await load(true); },
-  restore: async id => { await api(`/api/invoices/${id}/restore`, {method: 'POST'}); setUndo(null); fresh = +id; await load(true); say('The invoice is back.'); },
-  dismiss: () => setUndo(null),
+  restore: async id => { await api(`/api/invoices/${id}/restore`, {method: 'POST'}); setUndo(null); fresh = +id; await load(true); land(rowSpot('invoices/' + id)); say('The invoice is back.'); },
+  dismiss: () => { setUndo(null); land($('#new')); },
   changeBack: (_, b) => once(b, changeBack),
-  keepChange: () => setChanged(null),
+  keepChange: () => { const {path, f} = changed; setChanged(null); land(rowSpot(path, f)); },
   month: id => { picked = id; paintAnalytics(); $(`.months [data-id="${id}"]`).focus(); },
   question: id => ask(id),
 };
@@ -638,14 +671,14 @@ const answerCell = (c, v) => v == null ? '' : typeof v === 'number' && /price|am
 const behind = r => r && r.rows.length ? `<details><summary>${r.more ? `Show the first ${r.rows.length} rows behind this` : `Show the ${plural(r.rows.length, 'row')} behind this`}</summary><div class="behind" tabindex="0"><table><tr>${r.columns.map(c => `<th>${heading(c)}</th>`).join('')}</tr>${r.rows.map(row => `<tr>${row.map((v, n) => `<td class="${typeof v === 'number' ? 'num' : ''}">${answerCell(r.columns[n], v)}</td>`).join('')}</tr>`).join('')}</table></div></details>` : '';
 async function ask(question) {
   if (thinking || !question) return;
-  thinking = true; $('#ask form button').disabled = true;
+  thinking = true; $('#ask form button').setAttribute('aria-disabled', true);
   bubble('me', esc(question));
   const dots = bubble('dots', '<i></i><i></i><i></i>'); dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', 'Docket is working it out');
   let html;
   try { const a = await api('/api/ask', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({question})}); html = esc(a.answer) + behind(a.rows); }
   catch (e) { html = esc(e.message); }
   dots.remove(); bubble('', html);
-  thinking = false; $('#ask form button').disabled = false;
+  thinking = false; $('#ask form button').removeAttribute('aria-disabled');
 }
 $('#ask form').addEventListener('submit', e => { e.preventDefault(); const q = $('#ask input'), text = q.value.trim(); if (thinking || !text) return; q.value = ''; ask(text); });
 
