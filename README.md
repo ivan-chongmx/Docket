@@ -6,6 +6,12 @@ Docket is a web app for small shop owners. You photograph a paper supplier invoi
 
 It runs without an AI key in demo mode. In that mode photos aren't read. Each one adds the same made-up invoice, and only the suggested questions get answers.
 
+Docket uses an existing AI model and scores how well it reads invoices. It trains no model. The work is in the prompt and the evaluation.
+
+## Demo video
+
+Coming soon.
+
 ## Run it
 
 You need [uv](https://docs.astral.sh/uv/).
@@ -23,7 +29,27 @@ To open it on a phone:
 2. Run `ipconfig` on the laptop and find the IPv4 address, such as 192.168.1.20.
 3. Open `http://192.168.1.20:8000` on the phone, with your own address. If Windows asks, allow Python on private networks.
 
-Anyone on the same wifi can open the app while it runs. For the laptop only, leave out `--host 0.0.0.0`.
+Anyone on the same wifi can open the app while it runs. See Limits.
+
+## Use a real AI
+
+Docket talks to any AI service with an OpenAI-compatible API. It was tested with Google's Gemini `gemini-3.5-flash-lite`, which has a free tier of 500 requests a day.
+
+Get a key in Google AI Studio. Then create a file named `.env` in the repo folder. Git ignores it.
+
+```
+DOCKET_AI_KEY=your-key
+DOCKET_AI_MODEL=gemini-3.5-flash-lite
+DOCKET_AI_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+```
+
+Then add `--env-file .env` after `uv run`:
+
+```
+uv run --env-file .env uvicorn docket.app:app --host 0.0.0.0
+```
+
+A free AI service may use what it receives to train its models. Gemini's free tier lets Google use and review what you send. Send it only made-up or redacted invoices.
 
 ## Start the demo again
 
@@ -67,6 +93,12 @@ The date gained most. The first prompt read every date day first, so it left Ame
 ![Receipt photos against clean invoices](docs/receipts-vs-invoices.png)
 
 Receipt photos and computer-made invoices score about the same on supplier, date and total. Line items differ: 60% on receipts and 96% on invoices. Many receipt misses are errors in the dataset's answers, such as an address given as the item name.
+
+## Limits
+
+- The evaluation's photos are till receipts and computer-made invoices from a public dataset, not real supplier invoices. On real phone photos, only the 3 invoices in `docs/printable-invoices.html` were tested.
+- Anyone on the same wifi can open the app while it runs. It has no login. For the laptop only, leave out `--host 0.0.0.0`.
+- Photos go to the AI at full size. Some services refuse large requests.
 
 ## Test it
 
