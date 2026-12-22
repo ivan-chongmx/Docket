@@ -32,6 +32,7 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 - The prompt reads discounts and coupons as negative line items. GST stays a field, not a line.
 - In `review.csv`, `drop` leaves a photo out and `nolines` scores it without its line items, for answers whose lines are wrong but whose total is right.
 - The online demo runs Docket's Python code in the visitor's tab with Pyodide. `online/boot.js` sends every `/api/` request there. `online/start.py` replaces the one call that starts threads, because a tab can't start any.
+- The code is under the MIT licence, which doesn't cover the evaluation dataset. The demo link is in the README and the repo's website field.
 - `page.html` serves both versions. `boot.js` sets `window.onlineDemo`, which adds the sample photo button and gives photo links blob addresses. The laptop version has no `onlineDemo`.
 - The sample photo is drawn in the tab from `ai.read_invoice`'s demo reply, so the two always match, including today's date. One tap adds it.
 - `boot.js` fixes the Pyodide version. The FastAPI packages come from PyPI at the versions in `uv.lock`, without checking what they depend on. Pydantic and openai are Pyodide's older versions. After changing `uv.lock` or the Pyodide version, open the demo and use every tab.
