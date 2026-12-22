@@ -197,14 +197,17 @@ def read_review() -> list[dict]:
 
 
 def entries(which: str) -> list[dict]:
-    """The set's entries, leaving out those marked drop in review.csv."""
+    """The set's entries, leaving out those marked drop in review.csv and the lines of those marked nolines."""
     if which not in ("practice", "test"):
         sys.exit("The set is practice or test.")
     if not (home() / "sample.json").exists():
         sys.exit("Run `python -m docket.evaluate sample` first.")
-    dropped = {r["key"] for r in read_review() if r["decision"].strip().lower() == "drop"}
+    decisions = {r["key"]: r["decision"].strip().lower() for r in read_review()}
     chosen = json.loads((home() / "sample.json").read_text(encoding="utf-8"))
-    return [e for e in chosen if e["set"] == which and e["key"] not in dropped]
+    for e in chosen:
+        if decisions.get(e["key"]) == "nolines":
+            e["answer"]["items"] = []
+    return [e for e in chosen if e["set"] == which and decisions.get(e["key"]) != "drop"]
 
 
 # ---------- run ----------
@@ -266,8 +269,9 @@ def score(a: dict, reading: dict) -> dict:
         if match:
             items.remove(match)
             found += 1
+    got, want = squash(r.get("supplier") or ""), squash(a["supplier"])
     return dict(
-        supplier=bool(r.get("supplier")) and squash(r.get("supplier")) == squash(a["supplier"]),
+        supplier=bool(got) and (got in want or want in got),  # the dataset's names often carry extra words
         date=None if a["date"] is None else r.get("date") == a["date"],
         total=r.get("total") is not None and money(r["total"]) == a["total"],
         items_found=found,

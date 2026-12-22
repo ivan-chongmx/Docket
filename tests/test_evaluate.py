@@ -93,8 +93,14 @@ def test_a_perfect_reading():
 
 def test_each_field_can_miss():
     lines = [{"description": "Ham & egg burrito", "amount": "4.89"}, {"description": "Pancakes", "amount": "4.00"}]
-    wrong = reading(supplier="Mastoris", date="2017-04-11", total="9.66", line_items=lines)
+    wrong = reading(supplier="Mastoris Cafe", date="2017-04-11", total="9.66", line_items=lines)
     assert score(ANSWER, wrong) == dict(supplier=False, date=False, total=False, items_found=0, items=2)
+
+
+def test_a_supplier_matches_when_one_name_holds_the_other():
+    assert score(dict(ANSWER, supplier="Walmart Walmart"), reading(supplier="Walmart"))["supplier"]
+    assert score(dict(ANSWER, supplier="MASALAZONE"), reading(supplier="Masala Zone Soho"))["supplier"]
+    assert not score(ANSWER, reading(supplier="  "))["supplier"]
 
 
 def test_a_line_is_found_only_once():
@@ -173,6 +179,12 @@ def test_an_unreadable_photo_scores_zero_and_dropped_photos_are_skipped(setup, c
     evaluate.show_score("practice")
     out = capsys.readouterr().out
     assert "receipts         2       50%" in out and "k0 (receipt): supplier, date, total, lines 0/2" in out
+
+
+def test_nolines_keeps_the_photo_but_not_its_lines(setup):
+    (evaluate.home() / "review.csv").write_text("key,kind,set,doubts,decision\nk1,receipt,practice,x, NoLines \n", encoding="utf-8")
+    by_key = {e["key"]: e for e in evaluate.entries("practice")}
+    assert by_key["k1"]["answer"]["items"] == [] and by_key["k0"]["answer"]["items"]
 
 
 def test_run_refuses_demo_mode(setup, monkeypatch):

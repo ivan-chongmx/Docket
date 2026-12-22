@@ -43,7 +43,7 @@ uv run --env-file .env python -m docket.evaluate run practice
 uv run --env-file .env python -m docket.evaluate score practice
 ```
 
-`sample` downloads 280 MB into `data/eval/` and lists doubtful answers in `data/eval/review.csv`. Write `drop` in the decision column to leave one out. `score` prints the percentage correct for supplier, date, total and line items, split into receipts and invoices.
+`sample` downloads 280 MB into `data/eval/` and lists doubtful answers in `data/eval/review.csv`. Write `drop` in the decision column to leave one out, or `nolines` to score it without its line items. `score` prints the percentage correct for supplier, date, total and line items, split into receipts and invoices.
 
 ## Test it
 
