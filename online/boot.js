@@ -5,8 +5,8 @@
   const VERSION = '314.0.8', PYODIDE = `https://cdn.jsdelivr.net/pyodide/v${VERSION}/full/`;
   const network = window.fetch.bind(window), find = s => document.querySelector(s);
 
-  find('#demo').innerHTML = `Online demo. The invoices are made up, your changes stay in this browser tab until you reload, and no AI is running.
-    Photos aren't read, so each one adds the same made-up invoice.
+  find('#demo').innerHTML = `Online demo. The invoices are made up. Your changes stay in this browser tab until you reload. No AI is running.
+    Photos aren't read. Each one adds the same made-up invoice.
     <a href="https://github.com/ivan-chongmx/Docket#results" target="_blank" rel="noopener" style="color:inherit">See how well the real AI reads invoices</a>.`;
   find('#demo').hidden = false;
   find('#sheet .empty').innerHTML = `<span role="status"><span class="spin" style="display:inline-block;vertical-align:-3px;margin-right:8px"></span>Loading the demo. This can take up to a minute, and the page may freeze for a few seconds.</span>`;
@@ -94,7 +94,8 @@
     p.fillRect(60, 430 + (v.line_items.length - 1) * 50, 780, 2);
     write('Total $' + v.total, 840, 490 + (v.line_items.length - 1) * 50, 32, 'bold', 'right');
     write('Made-up invoice for the Docket demo.', 60, 940, 20);
-    return new File([await new Promise(done => c.toBlob(done))], 'sample.png', {type: 'image/png'});
+    const png = await (await network(c.toDataURL())).blob(); // Chrome can hold toBlob back until the next tap
+    return new File([png], 'sample.png', {type: 'image/png'});
   }
 
   window.onlineDemo = {sample, link: async path => { const url = await link(path); links.push(url); return url; }};
