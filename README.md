@@ -2,6 +2,8 @@
 
 [![Tests](https://github.com/ivan-chongmx/Docket/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ivan-chongmx/Docket/actions/workflows/tests.yml?query=branch%3Amain)
 
+**[Try the online demo](https://ivan-chongmx.github.io/Docket/)**. It runs in your browser with made-up invoices and no AI. The first load can take up to a minute.
+
 Docket is a web app for small shop owners. You photograph a paper supplier invoice on your phone, and its line items are added to a sheet. You can then see where the money goes each month and ask questions in plain English.
 
 ![The sheet, analytics and answers on a phone, with made-up invoices](docs/screenshot.png)
@@ -107,3 +109,7 @@ Receipt photos and computer-made invoices score about the same on supplier, date
 ```
 uv run pytest
 ```
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). It doesn't cover the evaluation dataset, which isn't in this repo.
