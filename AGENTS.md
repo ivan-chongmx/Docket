@@ -23,6 +23,8 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 - `run` starts a reading every 5 seconds, because the free tier allows 15 a minute. At a limit it waits 60 seconds and tries once more, then stops. Docket can't tell the per-minute limit from the daily one.
 - Dates are scored only when day and month can't be swapped. Most of the dataset is American, and Docket's prompt reads dates day first.
 - An invoice's seller is cut at the first digit to drop the address. Either its net or gross line amount counts as right.
+- A supplier counts as right when one name contains the other once spaces and punctuation are gone, because the dataset's names often carry extra words, like "Walmart Walmart".
+- In `review.csv`, `drop` leaves a photo out and `nolines` scores it without its line items, for answers whose lines are wrong but whose total is right.
 - The page has no framework or build step. Invoice text goes in through `.value`, `.textContent` or `esc()`.
 
 ## Known problems
