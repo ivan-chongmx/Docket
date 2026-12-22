@@ -14,6 +14,7 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 ## Key decisions
 
 - List or total invoices through the `invoices` and `line_items` views, never the `stored_` tables. Only saving, deleting and the demo reset touch those. The `invoices` view is the one place that leaves out deleted invoices.
+- Deleting a line item is permanent. Its id is never used again, so an old page can't change a newer line item. `PRAGMA user_version` holds the highest deleted id. Save line items through `db.add_line_item`.
 - Money is whole cents in the database. A reading and the question views use dollars.
 - Every model call goes through `ai.complete`. Tests replace only that.
 - The model writes SQL for a question. `db.run_query` runs it read-only, one statement, with time and row limits.

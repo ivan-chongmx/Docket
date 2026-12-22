@@ -34,6 +34,7 @@ CREATE TEMP VIEW invoices AS SELECT id, supplier, number, date,
 CREATE TEMP VIEW line_items AS SELECT invoice_id, date, supplier, invoice_number, description, quantity,
   unit_price_cents / 100.0 AS unit_price, amount_cents / 100.0 AS amount FROM main.line_items;
 """
+MAX_LINE_ITEMS = 300  # on one invoice
 MAX_ROWS = 200
 MAX_SECONDS = 2
 
@@ -115,6 +116,26 @@ def photo_folder(invoice_id: int) -> Path:
     return data_dir() / "photos" / str(invoice_id)
 
 
+def add_line_item(conn, invoice_id: int, description=None, quantity=None, unit_price_cents=None, amount_cents=None) -> int:
+    """Save a line item at the bottom of its invoice."""
+    # An id is never used twice, or a page that still shows a deleted line item could change a newer one.
+    last = conn.execute("SELECT coalesce(max(id), 0) FROM stored_line_item").fetchone()[0]
+    item_id = max(last, conn.execute("PRAGMA user_version").fetchone()[0]) + 1
+    conn.execute(
+        "INSERT INTO stored_line_item (id, invoice_id, description, quantity, unit_price_cents, amount_cents)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (item_id, invoice_id, description, quantity, unit_price_cents, amount_cents),
+    )
+    return item_id
+
+
+def delete_line_item(conn, item_id: int) -> None:
+    conn.execute("DELETE FROM stored_line_item WHERE id = ?", (item_id,))
+    # SQLite keeps this number in the database file for the app to use. Here it is the highest deleted id.
+    highest = max(item_id, conn.execute("PRAGMA user_version").fetchone()[0])
+    conn.execute(f"PRAGMA user_version = {highest:d}")
+
+
 def add_invoice(conn, reading, photos: list[tuple[str, bytes]] = ()) -> int:
     """Save a reading with its photos, given in page order as (file extension, bytes)."""
     date = reading.date and reading.date.isoformat()
@@ -124,11 +145,7 @@ def add_invoice(conn, reading, photos: list[tuple[str, bytes]] = ()) -> int:
     ).lastrowid
     for i in reading.line_items:
         quantity = None if i.quantity is None else float(i.quantity)
-        conn.execute(
-            "INSERT INTO stored_line_item (invoice_id, description, quantity, unit_price_cents, amount_cents)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (invoice_id, i.description, quantity, cents(i.unit_price), cents(i.amount)),
-        )
+        add_line_item(conn, invoice_id, i.description, quantity, cents(i.unit_price), cents(i.amount))
     check_sums(conn, invoice_id)
     if photos:
         folder = photo_folder(invoice_id)
