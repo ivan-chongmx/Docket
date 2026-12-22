@@ -1,5 +1,7 @@
 # Docket
 
+[![Tests](https://github.com/ivan-chongmx/Docket/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ivan-chongmx/Docket/actions/workflows/tests.yml?query=branch%3Amain)
+
 Docket is a web app for small shop owners. You photograph a paper supplier invoice on your phone, and its line items are added to a sheet. You can then see where the money goes each month and ask questions in plain English.
 
 ![The sheet, analytics and answers on a phone, with made-up invoices](docs/screenshot.png)
