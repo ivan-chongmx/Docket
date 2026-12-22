@@ -92,7 +92,7 @@ def test_a_perfect_reading():
 
 
 def test_each_field_can_miss():
-    lines = [{"description": "Ham & egg burrito", "amount": "4.89"}, {"description": "Pancakes", "amount": "4.00"}]
+    lines = [{"description": "Ham & egg burrito", "amount": "4.89"}, {"description": "Waffles", "amount": "4.00"}]
     wrong = reading(supplier="Mastoris Cafe", date="2017-04-11", total="9.66", line_items=lines)
     assert score(ANSWER, wrong) == dict(supplier=False, date=False, total=False, items_found=0, items=2)
 
@@ -101,6 +101,17 @@ def test_a_supplier_matches_when_one_name_holds_the_other():
     assert score(dict(ANSWER, supplier="Walmart Walmart"), reading(supplier="Walmart"))["supplier"]
     assert score(dict(ANSWER, supplier="MASALAZONE"), reading(supplier="Masala Zone Soho"))["supplier"]
     assert not score(ANSWER, reading(supplier="  "))["supplier"]
+
+
+def test_a_line_matches_when_one_name_holds_the_other():
+    lines = [{"description": "Ham & egg burrito with salsa", "amount": "4.98"}, {"description": "Pancakes", "amount": "4.40"}]
+    assert score(ANSWER, reading(line_items=lines))["items_found"] == 2
+
+
+def test_an_exact_name_wins_over_a_shorter_one():
+    a = dict(ANSWER, items=[{"description": "PASTA", "amounts": [500]}, {"description": "SALAD", "amounts": [500]}])
+    lines = [{"description": "Pasta Salad", "amount": "5.00"}, {"description": "Pasta", "amount": "5.00"}]
+    assert score(a, reading(line_items=lines))["items_found"] == 2
 
 
 def test_a_line_is_found_only_once():
@@ -120,6 +131,12 @@ def test_report():
     rows = evaluate.report([("receipt", full), ("receipt", half), ("invoice", full)]).splitlines()
     assert rows[1].split() == ["receipts", "2", "50%", "100%", "of", "1", "100%", "50%"]
     assert rows[3].split() == ["all", "3", "67%", "100%", "of", "2", "100%", "62%"]
+
+
+def test_rates_skip_unscored_dates():
+    full = dict(supplier=True, date=True, total=True, items_found=2, items=2)
+    half = dict(supplier=False, date=None, total=False, items_found=1, items=6)
+    assert evaluate.rates([full, half]) == dict(supplier=50, date=100, total=50, lines=37.5)
 
 
 # ---------- the run loop ----------

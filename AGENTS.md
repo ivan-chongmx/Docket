@@ -8,7 +8,7 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 - Made-up data: `uv run python -m docket.demo load`. `reset` erases everything first.
 - Tests: `uv run pytest`
 - Real AI: put `DOCKET_AI_KEY`, `DOCKET_AI_MODEL` and `DOCKET_AI_URL` in `.env`, which git ignores, and add `--env-file .env` after `uv run`. Never open `.env`.
-- Scoring, issue #12: `uv run python -m docket.evaluate sample`, then `run practice` and `score practice` with `--env-file .env`. Use `test` only for the final score.
+- Scoring, issue #12: `uv run python -m docket.evaluate sample`, then `run practice` and `score practice` with `--env-file .env`. Use `test` only for the final score. `chart` draws the test scores of the first and last prompts into `docs/`.
 - `DOCKET_DATA` moves the database and photos. The default is `data/`, which git ignores.
 
 ## Key decisions
@@ -23,7 +23,10 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 - `run` starts a reading every 5 seconds, because the free tier allows 15 a minute. At a limit it waits 60 seconds and tries once more, then stops. Docket can't tell the per-minute limit from the daily one.
 - Dates are scored only when day and month can't be swapped. Most of the dataset is American, and Docket's prompt reads dates day first.
 - An invoice's seller is cut at the first digit to drop the address. Either its net or gross line amount counts as right.
-- A supplier counts as right when one name contains the other once spaces and punctuation are gone, because the dataset's names often carry extra words, like "Walmart Walmart".
+- A supplier or a line's description counts as right when one name contains the other once spaces and punctuation are gone, because the dataset's names often carry extra words, like "Walmart Walmart". A line tries an exact name first.
+- `FIRST_PROMPT` in `evaluate.py` is the hash of the prompt before issue #13. `chart` compares its test readings with the current prompt's.
+- Issue #13 stopped after 1 prompt round. Most line misses left were errors in the dataset's answers, such as an address given as the item name.
+- The prompt reads discounts and coupons as negative line items. GST stays a field, not a line.
 - In `review.csv`, `drop` leaves a photo out and `nolines` scores it without its line items, for answers whose lines are wrong but whose total is right.
 - The page has no framework or build step. Invoice text goes in through `.value`, `.textContent` or `esc()`.
 
