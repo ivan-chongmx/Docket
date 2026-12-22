@@ -9,7 +9,8 @@ import httpx
 
 
 async def run_sync(func, *args, **_):
-    """A browser tab can't start threads, so run the handler here. One visitor needs only one at a time."""
+    """A browser tab can't start threads, so run the handler here."""
+    # shortcut: handlers run one at a time and hold up the page, move Python to a web worker if one gets slow
     return func(*args)
 
 

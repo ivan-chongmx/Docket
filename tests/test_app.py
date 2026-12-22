@@ -89,6 +89,21 @@ def test_load_and_reset_made_up_invoices(web):
     web.delete(f"/api/invoices/{start[0]['id']}")
     send(web)
     demo.main(["reset", "--yes"])
+
+    def without_ids(invoices):
+        return [{**v, "items": [{**i, "id": None} for i in v["items"]]} for v in invoices]
+
+    assert without_ids(sheet(web)) == without_ids(start)
+
+
+def test_a_page_left_open_during_a_reset_cannot_change_a_new_line_item(web):
+    demo.main(["load"])
+    old = [i["id"] for v in sheet(web) for i in v["items"]]
+    demo.main(["reset", "--yes"])
+    start = sheet(web)
+    assert not set(old) & {i["id"] for v in start for i in v["items"]}
+    assert web.patch(f"/api/line-items/{old[0]}/quantity", json={"value": "999"}).status_code == 404
+    assert web.delete(f"/api/line-items/{old[1]}").status_code == 404
     assert sheet(web) == start
 
 
