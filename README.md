@@ -1,7 +1,3 @@
-
-
-https://github.com/user-attachments/assets/6cc45cbb-bbf2-44f4-8abf-1f99dbc331cb
-
 # Docket
 
 [![Tests](https://github.com/ivan-chongmx/Docket/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ivan-chongmx/Docket/actions/workflows/tests.yml?query=branch%3Amain)
