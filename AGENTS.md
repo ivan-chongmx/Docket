@@ -6,7 +6,7 @@ A web app that turns photos of supplier invoices into a sheet, analytics and ans
 
 - App: `uv run uvicorn docket.app:app --host 0.0.0.0`, then http://localhost:8000
 - Made-up data: `uv run python -m docket.demo load`. `reset` erases everything first.
-- Tests: `uv run pytest`. `.github/workflows/tests.yml` runs them on GitHub for every pull request and push to main.
+- Tests: `uv run pytest`. `.github/workflows/tests.yml` runs them on GitHub for every pull request and push to main. After a push to main passes, its `publish-demo` job builds the online demo and publishes it at https://ivan-chongmx.github.io/Docket/.
 - Real AI: put `DOCKET_AI_KEY`, `DOCKET_AI_MODEL` and `DOCKET_AI_URL` in `.env`, which git ignores, and add `--env-file .env` after `uv run`. Never open `.env`.
 - Scoring, issue #12: `uv run python -m docket.evaluate sample`, then `run practice` and `score practice` with `--env-file .env`. Use `test` only for the final score. `chart` draws the test scores of the first and last prompts into `docs/`.
 - Online demo: `uv run python online/build.py` writes `online/site/Docket/`, which git ignores. View it with `uv run python -m http.server 8001 --directory online/site`, then http://localhost:8001/Docket/. The subpath matches GitHub Pages. Build again after a change.
