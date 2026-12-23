@@ -96,6 +96,8 @@ Issue #13 improved the reading prompt in 1 round on the 46 practice photos. It a
 
 The date gained most. The first prompt read every date day first, so it left American invoice dates like 08/21/2019 blank. Line items fell 1 point. 12 photos changed, 5 up and 7 down, mostly from single misread letters and from answers that split one item's notes into separate items. Dates are scored only when day and month can't be swapped.
 
+A line item counts as right when its amount matches and one name contains the other. The first rule needed the exact name. It was loosened after the practice scores and before any test photo was read, because it failed lines with the right amount and extra words in the name. Both prompts are scored with the same rule. With the exact-name rule, line items go from 68% to 64% on the test photos, and the average of the 4 fields goes from 80% to 88%.
+
 ![Receipt photos against clean invoices](docs/receipts-vs-invoices.png)
 
 Receipt photos and computer-made invoices score about the same on supplier, date and total. Line items differ: 60% on receipts and 96% on invoices. Many receipt misses are errors in the dataset's answers, such as an address given as the item name.
